@@ -167,3 +167,7 @@ hs_err_pid*
 .gradle/
 build/
 !gradle/wrapper/gradle-wrapper.jar
+
+# BMad and Cursor files (keep local, don't commit)
+.bmad-core/
+.cursor/

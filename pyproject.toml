@@ -1,0 +1,28 @@
+[tool.poetry]
+name = "market-regime-poc"
+version = "0.1.0"
+description = "Market Regime Analysis Agent - Agno Framework PoC"
+authors = ["Your Name <your.email@example.com>"]
+readme = "README.md"
+
+[tool.poetry.dependencies]
+python = "^3.11"
+agno = "^1.0.0"
+streamlit = "^1.35.0"
+anthropic = "*"
+yfinance = "*"
+fredapi = "*"
+duckduckgo-search = "*"
+psycopg2-binary = "*"
+python-dotenv = "*"
+ddgs = "^9.5.5"
+sqlalchemy = "^2.0.43"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "*"
+pytest-cov = "*"
+pytest-asyncio = "^1.2.0"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
