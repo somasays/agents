@@ -1,0 +1,226 @@
+"""Real-time streaming display for agent outputs."""
+
+import asyncio
+from typing import Optional, Dict, Any
+from datetime import datetime
+
+from rich.console import Console, Group
+from rich.live import Live
+from rich.panel import Panel
+from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn
+from rich.syntax import Syntax
+from rich.text import Text
+from rich.table import Table
+from rich.layout import Layout
+
+from src.utils.logging import get_logger
+
+logger = get_logger(__name__)
+
+
+class StreamingDisplay:
+    """Handles real-time display of streaming agent outputs."""
+
+    def __init__(self, console: Console):
+        """Initialize streaming display handler."""
+        self.console = console
+        self.current_phase = ""
+        self.current_agent = ""
+        self.buffer = []
+        self.tool_calls = []
+        self.live = None
+        self.layout = None
+        self.progress = None
+        self.current_task = None
+
+    def start_phase(self, phase: str, agent_name: str) -> None:
+        """Start a new execution phase."""
+        self.current_phase = phase
+        self.current_agent = agent_name
+        self.buffer = []
+        self.tool_calls = []
+
+        # Print phase header
+        self.console.print(f"\n{phase}")
+        self.console.print("=" * 60)
+
+    async def stream_token(self, token: str) -> None:
+        """Stream a single token to the display."""
+        # Add to buffer
+        self.buffer.append(token)
+
+        # Print directly to console for immediate feedback
+        print(token, end="", flush=True)
+
+    async def handle_event(self, event: Any) -> None:
+        """Handle a streaming event from the agent."""
+        event_type = getattr(event, 'event', None) or getattr(event, 'type', None)
+
+        if event_type in ["RunContent", "run_content", "content"]:
+            # Stream content token
+            content = getattr(event, 'content', '') or getattr(event, 'delta', '')
+            if content:
+                await self.stream_token(content)
+
+        elif event_type in ["ToolCallStarted", "tool_call_started"]:
+            # Tool call started
+            tool_name = getattr(event, 'tool_name', 'Unknown tool')
+            tool_id = getattr(event, 'tool_call_id', '')
+
+            self.console.print(f"\n🔧 [dim]Calling {tool_name}...[/dim]", end="")
+            self.tool_calls.append({
+                'id': tool_id,
+                'name': tool_name,
+                'start_time': datetime.now(),
+                'status': 'running'
+            })
+
+        elif event_type in ["ToolCallCompleted", "tool_call_completed", "tool_call_ended"]:
+            # Tool call completed
+            tool_id = getattr(event, 'tool_call_id', '')
+
+            # Find and update the tool call
+            for tc in self.tool_calls:
+                if tc['id'] == tool_id:
+                    tc['status'] = 'completed'
+                    tc['end_time'] = datetime.now()
+                    duration = (tc['end_time'] - tc['start_time']).total_seconds()
+                    self.console.print(f" [green]✓[/green] [dim]({duration:.1f}s)[/dim]")
+                    break
+
+        elif event_type in ["ToolCallError", "tool_call_error"]:
+            # Tool call error
+            tool_id = getattr(event, 'tool_call_id', '')
+            error = getattr(event, 'error', 'Unknown error')
+
+            for tc in self.tool_calls:
+                if tc['id'] == tool_id:
+                    tc['status'] = 'error'
+                    self.console.print(f" [red]✗ {error}[/red]")
+                    break
+
+        elif event_type in ["RunCompleted", "run_completed"]:
+            # Phase completed
+            self.console.print("")  # New line after streaming
+            result = getattr(event, 'result', None)
+            if result:
+                rows_count = len(result) if isinstance(result, list) else 1
+                self.console.print(f"[green]✓ Completed: Generated {rows_count} rows[/green]")
+
+    def create_live_display(self) -> Layout:
+        """Create a live display layout for streaming."""
+        layout = Layout()
+
+        # Create sections
+        layout.split_column(
+            Layout(name="header", size=3),
+            Layout(name="body"),
+            Layout(name="footer", size=3)
+        )
+
+        # Header
+        header = Text(f"🤖 {self.current_agent}", style="bold cyan")
+        layout["header"].update(Panel(header, title=self.current_phase))
+
+        # Body - streaming content
+        content = Text("".join(self.buffer[-1000:]))  # Keep last 1000 chars
+        layout["body"].update(Panel(content, title="Output"))
+
+        # Footer - tool calls
+        if self.tool_calls:
+            tool_table = Table(show_header=False, box=None)
+            tool_table.add_column("Tool", style="yellow")
+            tool_table.add_column("Status", style="white")
+
+            for tc in self.tool_calls[-5:]:  # Show last 5 tool calls
+                status_icon = "⏳" if tc['status'] == 'running' else "✓" if tc['status'] == 'completed' else "✗"
+                tool_table.add_row(tc['name'], status_icon)
+
+            layout["footer"].update(Panel(tool_table, title="Tool Calls"))
+        else:
+            layout["footer"].update(Panel("No tool calls yet", title="Tool Calls"))
+
+        return layout
+
+    async def stream_with_live_display(self, agent_callable, *args, **kwargs):
+        """Stream agent output with live display."""
+        with Live(self.create_live_display(), console=self.console, refresh_per_second=4) as live:
+            self.live = live
+
+            # Stream the agent output
+            async for event in agent_callable(*args, **kwargs):
+                await self.handle_event(event)
+
+                # Update live display
+                if self.live:
+                    self.live.update(self.create_live_display())
+
+                # Small delay to make streaming visible
+                await asyncio.sleep(0.01)
+
+            self.live = None
+
+    def display_summary(self) -> None:
+        """Display a summary of the streaming session."""
+        summary = Panel.fit(
+            f"[cyan]Phase:[/cyan] {self.current_phase}\n"
+            f"[cyan]Agent:[/cyan] {self.current_agent}\n"
+            f"[cyan]Tokens:[/cyan] {len(''.join(self.buffer))} characters\n"
+            f"[cyan]Tool Calls:[/cyan] {len(self.tool_calls)}",
+            title="Streaming Summary"
+        )
+        self.console.print(summary)
+
+
+class StreamingWorkflowDisplay:
+    """Manages streaming display for the entire workflow."""
+
+    def __init__(self, console: Console):
+        """Initialize workflow display."""
+        self.console = console
+        self.phase_displays = {}
+        self.start_time = None
+
+    def start_workflow(self) -> None:
+        """Start workflow display."""
+        self.start_time = datetime.now()
+        self.console.print(
+            Panel.fit(
+                "[bold cyan]INVESTMENT FLOW ANALYSIS[/bold cyan]\n"
+                "[dim]Real-time Streaming Enabled[/dim]",
+                border_style="cyan"
+            )
+        )
+
+    def create_phase_display(self, phase_name: str, agent_name: str) -> StreamingDisplay:
+        """Create a display handler for a specific phase."""
+        display = StreamingDisplay(self.console)
+        display.start_phase(phase_name, agent_name)
+        self.phase_displays[phase_name] = display
+        return display
+
+    def end_workflow(self) -> None:
+        """End workflow display with summary."""
+        if self.start_time:
+            duration = (datetime.now() - self.start_time).total_seconds()
+
+            # Summary statistics
+            total_tokens = sum(
+                len("".join(d.buffer))
+                for d in self.phase_displays.values()
+            )
+            total_tool_calls = sum(
+                len(d.tool_calls)
+                for d in self.phase_displays.values()
+            )
+
+            summary = Panel(
+                f"[green]✅ Workflow Complete[/green]\n\n"
+                f"[cyan]Duration:[/cyan] {duration:.1f} seconds\n"
+                f"[cyan]Total Tokens:[/cyan] {total_tokens:,} characters\n"
+                f"[cyan]Tool Calls:[/cyan] {total_tool_calls}\n"
+                f"[cyan]Phases:[/cyan] {len(self.phase_displays)}",
+                title="Workflow Summary",
+                border_style="green"
+            )
+            self.console.print(summary)

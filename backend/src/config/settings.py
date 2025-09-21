@@ -30,10 +30,10 @@ class Settings(BaseSettings):
     log_level: str = Field("INFO", description="Logging level")
 
     # Model Configuration
-    econ_model: str = Field("gpt-4o", description="Model for economic analysis")
-    flows_model: str = Field("gpt-4o", description="Model for flow analysis")
+    econ_model: str = Field("claude-3-7-sonnet-latest", description="Model for economic analysis")
+    flows_model: str = Field("claude-3-7-sonnet-latest", description="Model for flow analysis")
     synthesis_model: str = Field(
-        "claude-3-opus-20240229", description="Model for advanced synthesis reasoning"
+        "claude-opus-4-1-20250805", description="Model for advanced synthesis reasoning"
     )
 
     # API Endpoints (with defaults)

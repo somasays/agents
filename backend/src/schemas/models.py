@@ -111,6 +111,65 @@ class WorkflowInput(BaseModel):
     lookback_months: int = Field(default=6, ge=1, le=24, description="Historical lookback period")
 
 
+# Simplified models without Field descriptions for OpenAI compatibility
+class SimpleProvenance(BaseModel):
+    """Simple provenance without Field descriptions."""
+    source: str
+    retrieved_at: datetime
+    method: Literal["FRED_API", "ALPHA_VANTAGE", "YFINANCE", "EXA", "COMPUTED"]
+    url: Optional[str] = None
+
+
+class SimpleEconRow(BaseModel):
+    """Simplified economic row without Field descriptions."""
+    region: str
+    asset_type: Literal["Equity", "Bonds", "Real Estate", "Alternatives"]
+    growth: float
+    policy: float
+    valuation: float
+    score: float
+    meta: SimpleProvenance
+
+
+class SimpleFlowRow(BaseModel):
+    """Simplified flow row without Field descriptions."""
+    region: str
+    product_type: Literal["Equities", "Bonds", "Property", "Alternatives"]
+    net_flows_6m: float
+    momentum: Literal[-1, 0, 1]
+    strategy_tags: List[str]
+    score: float
+    meta: SimpleProvenance
+
+
+class SimpleSynthesisRow(BaseModel):
+    """Simplified synthesis row without Field descriptions."""
+    region: str
+    bucket: Literal["Equity", "Bonds", "Property", "Alternatives"]
+    econ_score: Optional[float] = None
+    flow_score: Optional[float] = None
+    final_score: float
+    approach: Literal["growth", "income", "passive", "hedged", "quality", "duration"]
+    why: List[str]
+    meta: List[SimpleProvenance]
+
+
+# Output schemas for agents (wrapping lists for Agno v2)
+class EconRowList(BaseModel):
+    """Wrapper for list of EconRow objects for Agno output schema."""
+    rows: List[SimpleEconRow]
+
+
+class FlowRowList(BaseModel):
+    """Wrapper for list of FlowRow objects for Agno output schema."""
+    rows: List[SimpleFlowRow]
+
+
+class SynthesisRowList(BaseModel):
+    """Wrapper for list of SynthesisRow objects for Agno output schema."""
+    rows: List[SimpleSynthesisRow]
+
+
 class Agent1Output(BaseModel):
     """Complete output from investment analysis workflow."""
 

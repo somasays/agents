@@ -17,6 +17,7 @@ from rich.text import Text
 from src.schemas.models import WorkflowInput
 from src.utils.logging import setup_logging
 from src.workflows.investment_workflow import investment_workflow
+from src.workflows.streaming_workflow import streaming_investment_analysis
 
 # Load environment variables
 load_dotenv()
@@ -151,6 +152,7 @@ async def run_analysis(
     scenario: str = "None",
     econ_only: bool = False,
     flows_only: bool = False,
+    stream: bool = False,
 ) -> None:
     """Run the investment flow analysis."""
 
@@ -182,26 +184,32 @@ async def run_analysis(
     config_table.add_row("Asset Types", ", ".join(input_config.asset_types))
     config_table.add_row("Weights", f"Econ={econ_weight:.0%}, Flows={(1-econ_weight):.0%}")
     config_table.add_row("Scenario", scenario)
+    config_table.add_row("Streaming", "Enabled" if stream else "Disabled")
     console.print(Panel(config_table, title="Configuration", border_style="blue"))
 
-    # Run the workflow with progress indicator
-    with Progress(
-        SpinnerColumn(),
-        TextColumn("[progress.description]{task.description}"),
-        console=console,
-    ) as progress:
-        task = progress.add_task("[cyan]Running analysis workflow...", total=None)
+    # Run the appropriate workflow
+    try:
+        if stream:
+            # Use streaming workflow
+            console.print("\n[cyan]Starting streaming analysis...[/cyan]\n")
+            result = await streaming_investment_analysis(input_config, stream=True)
+        else:
+            # Use regular workflow with progress indicator
+            with Progress(
+                SpinnerColumn(),
+                TextColumn("[progress.description]{task.description}"),
+                console=console,
+            ) as progress:
+                task = progress.add_task("[cyan]Running analysis workflow...", total=None)
 
-        try:
-            # Execute workflow
-            result = await investment_workflow.arun(input_config)
+                # Execute workflow
+                result = await investment_workflow.arun(input_config)
 
-            progress.update(task, description="[green]Analysis complete!")
+                progress.update(task, description="[green]Analysis complete!")
 
-        except Exception as e:
-            progress.update(task, description=f"[red]Error: {str(e)}")
-            console.print(f"\n[red]❌ Analysis failed: {str(e)}[/red]")
-            return
+    except Exception as e:
+        console.print(f"\n[red]❌ Analysis failed: {str(e)}[/red]")
+        return
 
     # Display results
     console.print("\n")
@@ -265,6 +273,11 @@ def main():
         help="Use only flow signals",
     )
     parser.add_argument(
+        "--stream",
+        action="store_true",
+        help="Enable real-time token streaming",
+    )
+    parser.add_argument(
         "--debug",
         action="store_true",
         help="Enable debug logging",
@@ -285,6 +298,7 @@ def main():
                 scenario=args.scenario,
                 econ_only=args.econ_only,
                 flows_only=args.flows_only,
+                stream=args.stream,
             )
         )
     except KeyboardInterrupt:

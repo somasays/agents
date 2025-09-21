@@ -3,11 +3,11 @@
 from typing import List
 
 from agno.agent import Agent
-from agno.models.openai import OpenAIChat
+from agno.models.anthropic import Claude
 from agno.tools.yfinance import YFinanceTools
 
 from src.config.settings import get_settings
-from src.schemas.models import FlowRow
+from src.schemas.models import FlowRow, FlowRowList
 from src.tools.alpha_vantage_tool import AlphaVantageTool
 from src.tools.exa_tool import ExaTool
 from src.utils.logging import get_logger
@@ -20,8 +20,8 @@ settings = get_settings()
 # Initialize the Flows Agent
 flows_agent = Agent(
     name="Flow Analyst",
-    model=OpenAIChat(id=settings.flows_model),
-    output_schema=List[FlowRow],
+    model=Claude(id=settings.flows_model, api_key=settings.anthropic_api_key),
+    output_schema=FlowRowList,
     structured_outputs=True,
     tools=[AlphaVantageTool(), YFinanceTools(), ExaTool()],
     instructions="""You are a Senior Fund Flow Analyst specializing in tracking investment flows and market momentum.
@@ -71,7 +71,7 @@ PROCESS:
    - Document your calculation method in provenance
    - If using proxy measures, note this in the source
 
-OUTPUT: Return a list of FlowRow objects with all fields properly populated.
+OUTPUT: Return a FlowRowList object containing a list of FlowRow objects in the 'rows' field with all fields properly populated.
 
 REGIONS: Focus on 'US', 'Europe', 'Asia' unless otherwise specified.
 PRODUCT TYPES: Map to 'Equities', 'Bonds', 'Property', 'Alternatives'.

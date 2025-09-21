@@ -3,11 +3,10 @@
 from typing import List, Optional
 
 from agno.agent import Agent
-from agno.models.anthropic import AnthropicChat
-from agno.models.openai import OpenAIChat
+from agno.models.anthropic import Claude
 
 from src.config.settings import get_settings
-from src.schemas.models import SynthesisRow
+from src.schemas.models import SynthesisRow, SynthesisRowList
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -15,24 +14,17 @@ logger = get_logger(__name__)
 # Get settings
 settings = get_settings()
 
-# Choose model based on configuration
-if settings.synthesis_model.startswith("claude"):
-    if settings.anthropic_api_key:
-        model = AnthropicChat(
-            id=settings.synthesis_model,
-            api_key=settings.anthropic_api_key
-        )
-    else:
-        logger.warning("Anthropic API key not set, falling back to OpenAI")
-        model = OpenAIChat(id="gpt-4o")
-else:
-    model = OpenAIChat(id=settings.synthesis_model)
+# Always use Claude for synthesis (opus model for advanced reasoning)
+model = Claude(
+    id=settings.synthesis_model,
+    api_key=settings.anthropic_api_key
+)
 
 # Initialize the Synthesis Agent with advanced reasoning
 synthesis_agent = Agent(
     name="Investment Strategist",
     model=model,
-    output_schema=List[SynthesisRow],
+    output_schema=SynthesisRowList,
     structured_outputs=True,
     instructions="""You are a Senior Investment Strategist with deep expertise in synthesizing economic and flow signals into actionable investment recommendations. You apply advanced reasoning to identify opportunities and risks.
 
@@ -114,7 +106,7 @@ SYNTHESIS PROCESS:
 6. PROVENANCE:
    Combine provenance from both econ and flow sources used for this synthesis.
 
-OUTPUT: Return a list of SynthesisRow objects, one for each region/asset combination.
+OUTPUT: Return a SynthesisRowList object containing a list of SynthesisRow objects in the 'rows' field, one for each region/asset combination.
 
 CRITICAL:
 - Apply weights and scenarios mathematically as specified

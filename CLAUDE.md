@@ -33,6 +33,14 @@ Since this is an empty repository, you'll need to:
 - Add appropriate configuration files (package.json, requirements.txt, Cargo.toml, etc.)
 - Set up build and development scripts as needed
 
+## Documentation Search Guidelines
+
+When searching for official documentation:
+- **ALWAYS** use the context7 MCP server (mcp__context7__) for retrieving official library documentation
+- First use `mcp__context7__resolve-library-id` to get the correct library ID
+- Then use `mcp__context7__get-library-docs` with the resolved ID to fetch documentation
+- This ensures you get the most up-to-date and accurate official documentation
+
 ## Important Reminders
 
 - Do what has been asked; nothing more, nothing less

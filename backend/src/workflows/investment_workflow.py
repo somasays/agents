@@ -65,7 +65,7 @@ async def investment_analysis_execution(
 
         logger.info("Executing EconAgent", prompt_length=len(econ_prompt))
         econ_result = await econ_agent.arun(econ_prompt)
-        econ_rows = econ_result.content if hasattr(econ_result, 'content') else []
+        econ_rows = econ_result.content.rows if hasattr(econ_result, 'content') and hasattr(econ_result.content, 'rows') else []
 
         print(f"✓ Generated {len(econ_rows)} economic data rows")
         log_agent_step("EconAgent", "Completed economic analysis", {"rows_generated": len(econ_rows)})
@@ -87,7 +87,7 @@ async def investment_analysis_execution(
 
         logger.info("Executing FlowsAgent", prompt_length=len(flows_prompt))
         flows_result = await flows_agent.arun(flows_prompt)
-        flow_rows = flows_result.content if hasattr(flows_result, 'content') else []
+        flow_rows = flows_result.content.rows if hasattr(flows_result, 'content') and hasattr(flows_result.content, 'rows') else []
 
         print(f"✓ Generated {len(flow_rows)} flow data rows")
         log_agent_step("FlowsAgent", "Completed flow analysis", {"rows_generated": len(flow_rows)})
@@ -138,7 +138,7 @@ async def investment_analysis_execution(
 
         logger.info("Executing SynthesisAgent", prompt_length=len(synthesis_prompt))
         synthesis_result = await synthesis_agent.arun(synthesis_prompt)
-        synthesis_rows = synthesis_result.content if hasattr(synthesis_result, 'content') else []
+        synthesis_rows = synthesis_result.content.rows if hasattr(synthesis_result, 'content') and hasattr(synthesis_result.content, 'rows') else []
 
         print(f"✓ Generated {len(synthesis_rows)} synthesis recommendations")
         log_agent_step("SynthesisAgent", "Completed synthesis", {"rows_generated": len(synthesis_rows)})

@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Dict, List, Optional
 
-from agno.tools.base import BaseTool
+from agno.tools.toolkit import Toolkit
 from exa_py import Exa
 
 from src.config.settings import get_settings
@@ -13,17 +13,13 @@ from src.utils.logging import get_logger, log_tool_call, log_tool_result
 logger = get_logger(__name__)
 
 
-class ExaTool(BaseTool):
+class ExaTool(Toolkit):
     """
     Tool for searching market insights and research using EXA API.
     """
 
     def __init__(self):
         """Initialize EXA tool with API configuration."""
-        super().__init__(
-            name="ExaTool",
-            description="Search for market insights and research documents",
-        )
         settings = get_settings()
         self.api_key = settings.exa_api_key
 
@@ -33,6 +29,17 @@ class ExaTool(BaseTool):
         else:
             self.exa = None
             logger.warning("EXA API key not configured, will use mock data")
+
+        # Define tools list for Toolkit
+        tools = [
+            self.search_market_insights,
+        ]
+
+        super().__init__(
+            name="ExaTool",
+            tools=tools,
+            instructions="Tool for searching market insights and research documents using EXA API",
+        )
 
     async def search_market_insights(
         self, query: str, region: Optional[str] = None, max_results: int = 10

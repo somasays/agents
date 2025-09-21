@@ -1,10 +1,10 @@
 """FRED API tool wrapper for fetching economic indicators."""
 
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Any
 
-from agno.tools.base import BaseTool
 from fredapi import Fred
+from agno.tools.toolkit import Toolkit
 
 from src.config.settings import get_settings
 from src.schemas.models import Provenance, ToolResponse
@@ -13,19 +13,27 @@ from src.utils.logging import get_logger, log_tool_call, log_tool_result
 logger = get_logger(__name__)
 
 
-class FredTool(BaseTool):
+class FredTool(Toolkit):
     """
     Tool for fetching economic data from the Federal Reserve Economic Data (FRED) API.
     """
 
     def __init__(self):
         """Initialize FRED tool with API configuration."""
-        super().__init__(
-            name="FredTool",
-            description="Fetch economic indicators from FRED API",
-        )
         settings = get_settings()
         self.fred = Fred(api_key=settings.fred_api_key)
+
+        # Define tools list for Toolkit
+        tools = [
+            self.get_economic_indicators,
+            self.get_series_data,
+        ]
+
+        super().__init__(
+            name="FredTool",
+            tools=tools,
+            instructions="Tool for fetching economic indicators from FRED API",
+        )
 
     async def get_economic_indicators(
         self, region: str, lookback_months: int = 6

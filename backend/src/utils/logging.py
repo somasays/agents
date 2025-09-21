@@ -112,7 +112,7 @@ def log_tool_call(tool_name: str, params: Dict[str, Any]) -> Dict[str, Any]:
     context = {
         "tool": tool_name,
         "params": params,
-        "event": "tool_call_start",
+        "tool_event": "tool_call_start",
     }
     logger.info("Tool call started", **context)
     return context
@@ -130,7 +130,7 @@ def log_tool_result(context: Dict[str, Any], success: bool, result: Any = None, 
     """
     logger = get_logger(__name__)
     context.update({
-        "event": "tool_call_end",
+        "tool_event": "tool_call_end",
         "success": success,
     })
 
@@ -153,7 +153,7 @@ def log_agent_step(agent_name: str, step: str, details: Optional[Dict[str, Any]]
     context = {
         "agent": agent_name,
         "step": step,
-        "event": "agent_step",
+        "step_type": "agent_step",
     }
     if details:
         context.update(details)

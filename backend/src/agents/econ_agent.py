@@ -3,11 +3,11 @@
 from typing import List
 
 from agno.agent import Agent
-from agno.models.openai import OpenAIChat
+from agno.models.anthropic import Claude
 from agno.tools.yfinance import YFinanceTools
 
 from src.config.settings import get_settings
-from src.schemas.models import EconRow
+from src.schemas.models import EconRow, EconRowList
 from src.tools.fred_tool import FredTool
 from src.tools.exa_tool import ExaTool
 from src.utils.logging import get_logger
@@ -20,8 +20,8 @@ settings = get_settings()
 # Initialize the Economic Agent
 econ_agent = Agent(
     name="Economic Analyst",
-    model=OpenAIChat(id=settings.econ_model),
-    output_schema=List[EconRow],
+    model=Claude(id=settings.econ_model, api_key=settings.anthropic_api_key),
+    output_schema=EconRowList,
     structured_outputs=True,
     tools=[FredTool(), ExaTool(), YFinanceTools()],
     instructions="""You are a Senior Economic Analyst specializing in macroeconomic analysis and market assessment.
@@ -66,7 +66,7 @@ PROCESS:
    - Use actual tool results, do not estimate or guess values
    - If data is unavailable, use ExaTool to find estimates from research
 
-OUTPUT: Return a list of EconRow objects with all fields properly populated.
+OUTPUT: Return an EconRowList object containing a list of EconRow objects in the 'rows' field with all fields properly populated.
 
 REGIONS: Focus on 'US', 'Europe', 'Asia' unless otherwise specified.
 ASSET TYPES: Cover 'Equity', 'Bonds', 'Real Estate', 'Alternatives' unless otherwise specified.

@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 
-from agno.tools.base import BaseTool
+from agno.tools.toolkit import Toolkit
 from alpha_vantage.timeseries import TimeSeries
 from alpha_vantage.fundamentaldata import FundamentalData
 
@@ -14,23 +14,31 @@ from src.utils.logging import get_logger, log_tool_call, log_tool_result
 logger = get_logger(__name__)
 
 
-class AlphaVantageTool(BaseTool):
+class AlphaVantageTool(Toolkit):
     """
     Tool for fetching fund flow and ETF data from Alpha Vantage API.
     """
 
     def __init__(self):
         """Initialize Alpha Vantage tool with API configuration."""
-        super().__init__(
-            name="AlphaVantageTool",
-            description="Fetch fund flow and ETF data from Alpha Vantage",
-        )
         settings = get_settings()
         self.api_key = settings.alpha_vantage_api_key
 
         # Initialize Alpha Vantage clients
         self.ts = TimeSeries(key=self.api_key, output_format='pandas')
         self.fd = FundamentalData(key=self.api_key, output_format='pandas')
+
+        # Define tools list for Toolkit
+        tools = [
+            self.get_fund_flows,
+            self.get_etf_data,
+        ]
+
+        super().__init__(
+            name="AlphaVantageTool",
+            tools=tools,
+            instructions="Tool for fetching fund flow and ETF data from Alpha Vantage",
+        )
 
     async def get_fund_flows(
         self, region: str, asset_type: str, lookback_months: int = 6
