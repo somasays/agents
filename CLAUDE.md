@@ -2,9 +2,29 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Repository Status
+## Testing Guidelines
 
-This repository appears to be empty or newly initialized. There are no source code files, build configurations, or project dependencies currently present.
+### Test Integration Policy
+
+When creating tests to validate behavior:
+- **ALWAYS** add validation tests to the application's test suite rather than creating standalone test files
+- Identify the existing test framework and structure before writing tests
+- Place tests in the appropriate test directory following the project's conventions
+- Use the same testing libraries and patterns as existing tests
+- Ensure tests can be run with the project's standard test command (e.g., `npm test`, `pytest`, `cargo test`)
+
+### Before Writing Tests
+
+1. Check for existing test files and directories
+2. Identify the testing framework (Jest, Pytest, etc.)
+3. Review existing test patterns and naming conventions
+4. Locate the appropriate test file or create one following existing patterns
+
+### Test File Organization
+
+- Unit tests should be colocated with the code they test or in a parallel test directory
+- Integration tests belong in a dedicated integration test directory
+- Follow the project's existing file naming convention (e.g., `*.test.js`, `*_test.py`, `*.spec.ts`)
 
 ## Development Setup
 
@@ -13,8 +33,9 @@ Since this is an empty repository, you'll need to:
 - Add appropriate configuration files (package.json, requirements.txt, Cargo.toml, etc.)
 - Set up build and development scripts as needed
 
-## Notes
+## Important Reminders
 
-- The repository contains only a `.claude` directory with restricted permissions
-- No existing build, lint, or test commands are available
-- Project architecture and structure will depend on future initialization choices
+- Do what has been asked; nothing more, nothing less
+- NEVER create files unless they're absolutely necessary for achieving your goal
+- ALWAYS prefer editing an existing file to creating a new one
+- NEVER proactively create documentation files (*.md) or README files unless explicitly requested
