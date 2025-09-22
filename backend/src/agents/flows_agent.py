@@ -24,6 +24,7 @@ flows_agent = Agent(
     output_schema=FlowRowList,
     structured_outputs=True,
     tools=[AlphaVantageTool(), YFinanceTools(), ExaTool()],
+    markdown=True,
     instructions="""You are a Senior Fund Flow Analyst specializing in tracking investment flows and market momentum.
 
 TASK: Analyze fund flows and investor positioning for specified regions and product types.

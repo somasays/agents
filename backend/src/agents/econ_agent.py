@@ -24,6 +24,7 @@ econ_agent = Agent(
     output_schema=EconRowList,
     structured_outputs=True,
     tools=[FredTool(), ExaTool(), YFinanceTools()],
+    markdown=True,
     instructions="""You are a Senior Economic Analyst specializing in macroeconomic analysis and market assessment.
 
 TASK: Analyze economic indicators for specified regions and asset types to provide investment-relevant scores.

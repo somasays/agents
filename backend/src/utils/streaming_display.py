@@ -44,13 +44,24 @@ class StreamingDisplay:
         self.console.print(f"\n{phase}")
         self.console.print("=" * 60)
 
-    async def stream_token(self, token: str) -> None:
+    async def stream_token(self, token: Any) -> None:
         """Stream a single token to the display."""
+        # Handle Pydantic models and other objects
+        if hasattr(token, 'model_dump'):  # Pydantic model
+            token_str = str(token.model_dump())
+        elif hasattr(token, '__dict__') and not isinstance(token, str):
+            # Object with attributes
+            token_str = str(token)
+        elif not isinstance(token, str):
+            token_str = str(token)
+        else:
+            token_str = token
+
         # Add to buffer
-        self.buffer.append(token)
+        self.buffer.append(token_str)
 
         # Print directly to console for immediate feedback
-        print(token, end="", flush=True)
+        print(token_str, end="", flush=True)
 
     def _extract_tool_info(self, event: Any) -> tuple[str, str, dict]:
         """Extract tool information from event object.
@@ -149,6 +160,14 @@ class StreamingDisplay:
             # Stream content token
             content = getattr(event, 'content', '') or getattr(event, 'delta', '')
             if content:
+                # Handle Pydantic models and ensure content is string
+                if hasattr(content, 'model_dump'):  # Pydantic model
+                    content = str(content.model_dump())
+                elif hasattr(content, '__dict__') and not isinstance(content, str):
+                    # Object with attributes (but not string)
+                    content = str(content)
+                elif not isinstance(content, str):
+                    content = str(content)
                 await self.stream_token(content)
 
         elif event_type in ["ToolCallStarted", "tool_call_started"]:
@@ -156,10 +175,15 @@ class StreamingDisplay:
             tool_name, tool_id, tool_args = self._extract_tool_info(event)
             args_str = self._format_tool_args(tool_args)
 
-            self.console.print(f"\n🔧 [dim]Calling {tool_name}{args_str}...[/dim]", end="")
+            self.console.print(f"\n🔧 [bold yellow]Tool Call:[/bold yellow] {tool_name}")
+            if tool_args:
+                self.console.print(f"    [dim cyan]Arguments:{args_str}[/dim cyan]")
+            self.console.print("    [dim]Executing...[/dim]", end="")
+
             self.tool_calls.append({
                 'id': tool_id,
                 'name': tool_name,
+                'args': tool_args,
                 'start_time': datetime.now(),
                 'status': 'running'
             })
@@ -214,6 +238,28 @@ class StreamingDisplay:
                     tc['status'] = 'error'
                     self.console.print(f" [red]✗ {error}[/red]")
                     break
+
+        elif event_type in ["RunStarted", "run_started"]:
+            # Run started
+            self.console.print("[dim cyan]🚀 Agent starting...[/dim cyan]")
+
+        elif event_type in ["ReasoningStarted", "reasoning_started"]:
+            # Reasoning started
+            self.console.print("\n[dim yellow]💭 Agent thinking...[/dim yellow]")
+
+        elif event_type in ["ReasoningStep", "reasoning_step"]:
+            # Reasoning step - show intermediate thoughts
+            reasoning_content = getattr(event, 'reasoning_content', None) or getattr(event, 'content', None)
+            if reasoning_content:
+                # Truncate long reasoning for display
+                display_content = str(reasoning_content)[:200]
+                if len(str(reasoning_content)) > 200:
+                    display_content += "..."
+                self.console.print(f"[dim]   → {display_content}[/dim]")
+
+        elif event_type in ["ReasoningCompleted", "reasoning_completed"]:
+            # Reasoning completed
+            self.console.print("[dim green]✓ Reasoning complete[/dim green]\n")
 
         elif event_type in ["RunCompleted", "run_completed"]:
             # Phase completed
@@ -320,11 +366,16 @@ class StreamingWorkflowDisplay:
         if self.start_time:
             duration = (datetime.now() - self.start_time).total_seconds()
 
-            # Summary statistics
-            total_tokens = sum(
-                len("".join(d.buffer))
-                for d in self.phase_displays.values()
-            )
+            # Summary statistics - safely handle mixed types in buffer
+            total_tokens = 0
+            for d in self.phase_displays.values():
+                try:
+                    # Ensure all buffer items are strings before joining
+                    buffer_str = "".join(str(item) for item in d.buffer)
+                    total_tokens += len(buffer_str)
+                except Exception as e:
+                    logger.warning(f"Error calculating tokens: {e}")
+                    continue
             total_tool_calls = sum(
                 len(d.tool_calls)
                 for d in self.phase_displays.values()

@@ -26,6 +26,7 @@ synthesis_agent = Agent(
     model=model,
     output_schema=SynthesisRowList,
     structured_outputs=True,
+    markdown=True,
     instructions="""You are a Senior Investment Strategist with deep expertise in synthesizing economic and flow signals into actionable investment recommendations. You apply advanced reasoning to identify opportunities and risks.
 
 TASK: Synthesize economic and flow data into final investment recommendations with sophisticated analysis.

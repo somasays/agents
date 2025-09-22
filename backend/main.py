@@ -1,7 +1,13 @@
 """Main CLI entry point for the Investment Flow Analysis system."""
 
+# Import warning suppression first
+import suppress_warnings
+
 import asyncio
 import sys
+import os
+import logging
+import warnings
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -16,6 +22,7 @@ from rich.text import Text
 
 from src.schemas.models import WorkflowInput
 from src.utils.logging import setup_logging
+from src.utils.clean_console import setup_clean_console
 from src.workflows.investment_workflow import investment_workflow
 from src.workflows.streaming_workflow import streaming_investment_analysis
 
@@ -287,6 +294,9 @@ def main():
 
     # Setup logging with debug flag from command line
     setup_logging(run_id=None, debug=args.debug)
+
+    # Set up clean console output (suppresses agno warnings)
+    setup_clean_console()
 
     # Run analysis
     try:

@@ -20,11 +20,11 @@ DEBUG_MODE = False
 
 def setup_logging(run_id: Optional[str] = None, debug: bool = False) -> None:
     """
-    Configure structured logging with file output and optional console debug.
+    Configure structured logging with file output and clean console.
 
     Args:
         run_id: Optional run ID to include in all log messages
-        debug: If True, show logs in console; otherwise only log to file
+        debug: If True, enable verbose file logging
     """
     global DEBUG_MODE
     DEBUG_MODE = debug
@@ -47,12 +47,6 @@ def setup_logging(run_id: Optional[str] = None, debug: bool = False) -> None:
     file_handler.setLevel(logging.DEBUG)
     handlers.append(file_handler)
 
-    # Only add console handler in debug mode, and only for errors
-    if debug:
-        console_handler = logging.StreamHandler(sys.stderr)
-        console_handler.setLevel(logging.INFO)
-        handlers.append(console_handler)
-
     # Configure standard library logging
     logging.basicConfig(
         level=logging.DEBUG,  # Capture everything
@@ -60,12 +54,35 @@ def setup_logging(run_id: Optional[str] = None, debug: bool = False) -> None:
         format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
     )
 
+    # Completely silence agno and third-party loggers in console
+    # They will still log to file
+    agno_logger = logging.getLogger("agno")
+    agno_logger.setLevel(logging.DEBUG)  # Capture all for file
+    agno_logger.propagate = True  # Allow file logging
+
+    # Add a filter to prevent agno warnings from reaching console
+    class SuppressAgnoWarnings(logging.Filter):
+        def filter(self, record):
+            # Filter out agno warnings and info messages
+            if record.name.startswith("agno") and record.levelno <= logging.WARNING:
+                return False
+            return True
+
+    # If we have console output, apply the filter
+    root_logger = logging.getLogger()
+    for handler in root_logger.handlers:
+        if isinstance(handler, logging.StreamHandler) and handler.stream == sys.stderr:
+            handler.addFilter(SuppressAgnoWarnings())
+
     # Silence noisy third-party loggers
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     logging.getLogger("openai").setLevel(logging.WARNING)
     logging.getLogger("anthropic").setLevel(logging.WARNING)
-    logging.getLogger("agno").setLevel(logging.WARNING)
+    logging.getLogger("agno").setLevel(logging.DEBUG)  # Keep DEBUG for file
+    logging.getLogger("agno.utils").setLevel(logging.ERROR)  # Only errors
+    logging.getLogger("agno.utils.string").setLevel(logging.ERROR)  # Only errors
+    logging.getLogger("agno.agent").setLevel(logging.ERROR)  # Only errors
     logging.getLogger("urllib3").setLevel(logging.WARNING)
 
     # Configure structlog

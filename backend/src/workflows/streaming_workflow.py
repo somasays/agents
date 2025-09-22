@@ -86,7 +86,14 @@ async def streaming_investment_analysis(
                         if hasattr(event.result.content, 'rows'):
                             result_container = event.result.content.rows
                         else:
-                            result_container = event.result.content
+                            # Handle case where content is the actual list or object
+                            content = event.result.content
+                            if isinstance(content, list):
+                                result_container = content
+                            elif hasattr(content, '__iter__') and not isinstance(content, str):
+                                result_container = list(content)
+                            else:
+                                result_container = []
 
             econ_rows = result_container
         else:
@@ -130,7 +137,14 @@ async def streaming_investment_analysis(
                         if hasattr(event.result.content, 'rows'):
                             result_container = event.result.content.rows
                         else:
-                            result_container = event.result.content
+                            # Handle case where content is the actual list or object
+                            content = event.result.content
+                            if isinstance(content, list):
+                                result_container = content
+                            elif hasattr(content, '__iter__') and not isinstance(content, str):
+                                result_container = list(content)
+                            else:
+                                result_container = []
 
             flow_rows = result_container
         else:
@@ -199,7 +213,14 @@ async def streaming_investment_analysis(
                         if hasattr(event.result.content, 'rows'):
                             result_container = event.result.content.rows
                         else:
-                            result_container = event.result.content
+                            # Handle case where content is the actual list or object
+                            content = event.result.content
+                            if isinstance(content, list):
+                                result_container = content
+                            elif hasattr(content, '__iter__') and not isinstance(content, str):
+                                result_container = list(content)
+                            else:
+                                result_container = []
 
             synthesis_rows = result_container
         else:
