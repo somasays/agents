@@ -101,6 +101,46 @@ class StreamingDisplay:
 
         return f" [dim cyan]({', '.join(args_parts)})[/dim cyan]"
 
+    def _format_tool_result(self, result: Any, max_length: int = 500) -> str:
+        """Format tool result for display.
+
+        Args:
+            result: The tool result data
+            max_length: Maximum length for display
+
+        Returns:
+            Formatted string for display
+        """
+        if result is None:
+            return ""
+
+        # Convert to string representation
+        result_str = str(result)
+
+        # Try to extract key information if it's a dict
+        if isinstance(result, dict):
+            # Show key-value pairs for small dicts
+            if len(result) <= 5:
+                parts = []
+                for k, v in result.items():
+                    v_str = str(v)
+                    if len(v_str) > 100:
+                        v_str = f"{v_str[:97]}..."
+                    parts.append(f"{k}: {v_str}")
+                result_str = " | ".join(parts)
+            else:
+                # For larger dicts, show keys and sample values
+                keys = list(result.keys())[:5]
+                result_str = f"Keys: {', '.join(keys)}"
+                if len(result) > 5:
+                    result_str += f" (+{len(result)-5} more)"
+
+        # Truncate if too long
+        if len(result_str) > max_length:
+            result_str = f"{result_str[:max_length-3]}..."
+
+        return result_str
+
     async def handle_event(self, event: Any) -> None:
         """Handle a streaming event from the agent."""
         event_type = getattr(event, 'event', None) or getattr(event, 'type', None)
@@ -126,7 +166,22 @@ class StreamingDisplay:
 
         elif event_type in ["ToolCallCompleted", "tool_call_completed", "tool_call_ended"]:
             # Tool call completed
-            _, tool_id, _ = self._extract_tool_info(event)
+            tool_name, tool_id, _ = self._extract_tool_info(event)
+
+            # Extract tool result from event
+            tool_result = None
+            if hasattr(event, 'tool') and event.tool:
+                # Try to get result from tool object
+                if hasattr(event.tool, 'result'):
+                    tool_result = event.tool.result
+                elif hasattr(event.tool, 'tool_output'):
+                    tool_result = event.tool.tool_output
+                elif hasattr(event.tool, 'response'):
+                    tool_result = event.tool.response
+
+            # Fallback to direct attributes
+            if tool_result is None:
+                tool_result = getattr(event, 'result', None) or getattr(event, 'output', None) or getattr(event, 'response', None)
 
             # Find and update the tool call
             for tc in self.tool_calls:
@@ -135,6 +190,12 @@ class StreamingDisplay:
                     tc['end_time'] = datetime.now()
                     duration = (tc['end_time'] - tc['start_time']).total_seconds()
                     self.console.print(f" [green]✓[/green] [dim]({duration:.1f}s)[/dim]")
+
+                    # Display tool result if available
+                    if tool_result:
+                        formatted_result = self._format_tool_result(tool_result)
+                        if formatted_result:
+                            self.console.print(f"    [dim yellow]→ Response:[/dim yellow] [dim white]{formatted_result}[/dim white]")
                     break
 
         elif event_type in ["ToolCallError", "tool_call_error"]:

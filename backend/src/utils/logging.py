@@ -140,7 +140,7 @@ class LogContext:
 
 def log_tool_call(tool_name: str, params: Dict[str, Any]) -> Dict[str, Any]:
     """
-    Log a tool call with parameters (only in debug mode).
+    Log a tool call with parameters.
 
     Args:
         tool_name: Name of the tool being called
@@ -155,16 +155,15 @@ def log_tool_call(tool_name: str, params: Dict[str, Any]) -> Dict[str, Any]:
         "tool_event": "tool_call_start",
     }
 
-    if DEBUG_MODE:
-        logger = get_logger(__name__)
-        logger.debug("Tool call started", **context)
+    logger = get_logger(__name__)
+    logger.info("Tool call started", **context)
 
     return context
 
 
 def log_tool_result(context: Dict[str, Any], success: bool, result: Any = None, error: str = None) -> None:
     """
-    Log the result of a tool call (only in debug mode).
+    Log the result of a tool call.
 
     Args:
         context: Context from log_tool_call
@@ -172,17 +171,15 @@ def log_tool_result(context: Dict[str, Any], success: bool, result: Any = None, 
         result: Result data if successful
         error: Error message if failed
     """
-    if not DEBUG_MODE:
-        return
-
     logger = get_logger(__name__)
     context.update({
         "tool_event": "tool_call_end",
         "success": success,
     })
 
+    # Always log the tool result summary for successful calls
     if success:
-        logger.debug("Tool call succeeded", **context, result_summary=str(result)[:200])
+        logger.info("Tool call succeeded", **context, result_summary=str(result)[:200])
     else:
         logger.error("Tool call failed", **context, error=error)
 
