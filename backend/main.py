@@ -285,8 +285,8 @@ def main():
 
     args = parser.parse_args()
 
-    # Setup logging
-    setup_logging(run_id=None)
+    # Setup logging with debug flag from command line
+    setup_logging(run_id=None, debug=args.debug)
 
     # Run analysis
     try:
