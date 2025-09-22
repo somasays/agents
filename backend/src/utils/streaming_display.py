@@ -52,6 +52,55 @@ class StreamingDisplay:
         # Print directly to console for immediate feedback
         print(token, end="", flush=True)
 
+    def _extract_tool_info(self, event: Any) -> tuple[str, str, dict]:
+        """Extract tool information from event object.
+
+        Args:
+            event: The streaming event object
+
+        Returns:
+            Tuple of (tool_name, tool_id, tool_args)
+        """
+        tool_name = 'Unknown tool'
+        tool_id = ''
+        tool_args = {}
+
+        # Extract from ToolExecution object if available
+        if hasattr(event, 'tool') and event.tool:
+            tool_name = getattr(event.tool, 'tool_name', tool_name)
+            tool_id = getattr(event.tool, 'tool_call_id', tool_id)
+            tool_args = getattr(event.tool, 'tool_args', tool_args)
+
+        # Fallback to direct attributes
+        if tool_name == 'Unknown tool':
+            tool_name = getattr(event, 'tool_name', 'Unknown tool')
+        if not tool_id:
+            tool_id = getattr(event, 'tool_call_id', '')
+
+        return tool_name, tool_id, tool_args
+
+    def _format_tool_args(self, tool_args: dict, max_length: int = 50) -> str:
+        """Format tool arguments for display.
+
+        Args:
+            tool_args: Dictionary of tool arguments
+            max_length: Maximum length for string values
+
+        Returns:
+            Formatted string for display
+        """
+        if not tool_args:
+            return ""
+
+        args_parts = []
+        for key, value in tool_args.items():
+            # Truncate long string values
+            if isinstance(value, str) and len(value) > max_length:
+                value = f"{value[:max_length-3]}..."
+            args_parts.append(f"{key}={value}")
+
+        return f" [dim cyan]({', '.join(args_parts)})[/dim cyan]"
+
     async def handle_event(self, event: Any) -> None:
         """Handle a streaming event from the agent."""
         event_type = getattr(event, 'event', None) or getattr(event, 'type', None)
@@ -64,10 +113,10 @@ class StreamingDisplay:
 
         elif event_type in ["ToolCallStarted", "tool_call_started"]:
             # Tool call started
-            tool_name = getattr(event, 'tool_name', 'Unknown tool')
-            tool_id = getattr(event, 'tool_call_id', '')
+            tool_name, tool_id, tool_args = self._extract_tool_info(event)
+            args_str = self._format_tool_args(tool_args)
 
-            self.console.print(f"\n🔧 [dim]Calling {tool_name}...[/dim]", end="")
+            self.console.print(f"\n🔧 [dim]Calling {tool_name}{args_str}...[/dim]", end="")
             self.tool_calls.append({
                 'id': tool_id,
                 'name': tool_name,
@@ -77,7 +126,7 @@ class StreamingDisplay:
 
         elif event_type in ["ToolCallCompleted", "tool_call_completed", "tool_call_ended"]:
             # Tool call completed
-            tool_id = getattr(event, 'tool_call_id', '')
+            _, tool_id, _ = self._extract_tool_info(event)
 
             # Find and update the tool call
             for tc in self.tool_calls:
@@ -90,8 +139,14 @@ class StreamingDisplay:
 
         elif event_type in ["ToolCallError", "tool_call_error"]:
             # Tool call error
-            tool_id = getattr(event, 'tool_call_id', '')
-            error = getattr(event, 'error', 'Unknown error')
+            _, tool_id, _ = self._extract_tool_info(event)
+
+            # Extract error message
+            error = 'Unknown error'
+            if hasattr(event, 'tool') and event.tool:
+                error = getattr(event.tool, 'tool_call_error', error) or error
+            if error == 'Unknown error':
+                error = getattr(event, 'error', 'Unknown error')
 
             for tc in self.tool_calls:
                 if tc['id'] == tool_id:
