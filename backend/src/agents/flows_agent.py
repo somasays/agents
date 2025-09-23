@@ -2,14 +2,18 @@
 
 from typing import List
 
+import os
+import sys
+
 from agno.agent import Agent
 from agno.models.anthropic import Claude
 from agno.tools.yfinance import YFinanceTools
+from agno.tools.tavily import TavilyTools
+from agno.tools.website import WebsiteTools
 
 from src.config.settings import get_settings
 from src.schemas.models import FlowRow, FlowRowList
 from src.tools.alpha_vantage_tool import AlphaVantageTool
-from src.tools.exa_tool import ExaTool
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -17,13 +21,33 @@ logger = get_logger(__name__)
 # Get settings
 settings = get_settings()
 
+# Check for Tavily API key
+tavily_api_key = os.environ.get('TAVILY_API_KEY') or settings.tavily_api_key
+if not tavily_api_key or tavily_api_key == 'your_tavily_api_key_here':
+    logger.error("TAVILY_API_KEY not configured. Please set TAVILY_API_KEY in your .env file.")
+    print("\n❌ Error: TAVILY_API_KEY not configured.")
+    print("Please add a valid Tavily API key to your .env file:")
+    print("  TAVILY_API_KEY=your_actual_tavily_api_key")
+    print("\nYou can get a free API key at: https://tavily.com")
+    sys.exit(1)
+
 # Initialize the Flows Agent
 flows_agent = Agent(
     name="Flow Analyst",
     model=Claude(id=settings.flows_model, api_key=settings.anthropic_api_key),
     output_schema=FlowRowList,
     structured_outputs=True,
-    tools=[AlphaVantageTool(), YFinanceTools(), ExaTool()],
+    tools=[
+        AlphaVantageTool(),
+        YFinanceTools(),
+        TavilyTools(
+            api_key=tavily_api_key,
+            search_depth="advanced",
+            include_answer=True,
+            max_tokens=6000
+        ),
+        WebsiteTools()
+    ],
     markdown=True,
     instructions="""You are a Senior Fund Flow Analyst specializing in tracking investment flows and market momentum.
 
@@ -33,7 +57,8 @@ PROCESS:
 1. Data Collection:
    - Use AlphaVantageTool to fetch ETF flow data and volume trends
    - Use YFinanceTools to get prices, volumes, and momentum indicators
-   - Use ExaTool to search for recent fund flow reports and investor sentiment
+   - Use TavilyTools to search for recent fund flow reports and investor sentiment
+   - For detailed reports: First search with Tavily, then use WebsiteTools to scrape full content from the most relevant URLs
 
 2. For EACH region and product type, analyze:
 
@@ -65,7 +90,7 @@ PROCESS:
 3. Flow Calculation Methods:
    - Primary: Direct fund flow data if available
    - Secondary: ETF volume * price change as proxy
-   - Tertiary: Market research estimates from ExaTool searches
+   - Tertiary: Market research estimates from TavilyTools searches
 
 4. Data Quality Requirements:
    - ALWAYS include accurate Provenance metadata

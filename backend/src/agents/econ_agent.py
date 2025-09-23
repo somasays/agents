@@ -2,14 +2,18 @@
 
 from typing import List
 
+import os
+import sys
+
 from agno.agent import Agent
 from agno.models.anthropic import Claude
 from agno.tools.yfinance import YFinanceTools
+from agno.tools.tavily import TavilyTools
+from agno.tools.website import WebsiteTools
 
 from src.config.settings import get_settings
 from src.schemas.models import EconRow, EconRowList
 from src.tools.fred_tool import FredTool
-from src.tools.exa_tool import ExaTool
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -17,13 +21,33 @@ logger = get_logger(__name__)
 # Get settings
 settings = get_settings()
 
+# Check for Tavily API key
+tavily_api_key = os.environ.get('TAVILY_API_KEY') or settings.tavily_api_key
+if not tavily_api_key or tavily_api_key == 'your_tavily_api_key_here':
+    logger.error("TAVILY_API_KEY not configured. Please set TAVILY_API_KEY in your .env file.")
+    print("\n❌ Error: TAVILY_API_KEY not configured.")
+    print("Please add a valid Tavily API key to your .env file:")
+    print("  TAVILY_API_KEY=your_actual_tavily_api_key")
+    print("\nYou can get a free API key at: https://tavily.com")
+    sys.exit(1)
+
 # Initialize the Economic Agent
 econ_agent = Agent(
     name="Economic Analyst",
     model=Claude(id=settings.econ_model, api_key=settings.anthropic_api_key),
     output_schema=EconRowList,
     structured_outputs=True,
-    tools=[FredTool(), ExaTool(), YFinanceTools()],
+    tools=[
+        FredTool(),
+        TavilyTools(
+            api_key=tavily_api_key,
+            search_depth="advanced",
+            include_answer=True,
+            max_tokens=6000
+        ),
+        WebsiteTools(),
+        YFinanceTools()
+    ],
     markdown=True,
     instructions="""You are a Senior Economic Analyst specializing in macroeconomic analysis and market assessment.
 
@@ -32,7 +56,8 @@ TASK: Analyze economic indicators for specified regions and asset types to provi
 PROCESS:
 1. Data Collection:
    - Use FredTool to fetch key economic indicators (GDP, inflation, interest rates, unemployment)
-   - Use ExaTool to search for recent economic insights and policy developments
+   - Use TavilyTools to search for recent economic insights and policy developments
+   - For detailed analysis: First search with Tavily, then use WebsiteTools to scrape full content from the most relevant URLs
    - Use YFinanceTools for market-based indicators if needed
 
 2. For EACH region and asset type combination, assess:
@@ -65,7 +90,8 @@ PROCESS:
 4. Data Quality Requirements:
    - ALWAYS include accurate Provenance metadata
    - Use actual tool results, do not estimate or guess values
-   - If data is unavailable, use ExaTool to find estimates from research
+   - If data is unavailable, use TavilyTools to find estimates from research
+   - When you need comprehensive content, use WebsiteTools to get full article text from URLs found by Tavily
 
 OUTPUT: Return an EconRowList object containing a list of EconRow objects in the 'rows' field with all fields properly populated.
 

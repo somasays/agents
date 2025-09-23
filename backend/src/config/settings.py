@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     fred_api_key: str = Field(..., description="FRED API key for economic data")
     alpha_vantage_api_key: str = Field(..., description="Alpha Vantage API key")
     exa_api_key: Optional[str] = Field(None, description="EXA API key for search")
+    tavily_api_key: Optional[str] = Field(None, description="Tavily API key for web search")
 
     # Optional Database
     database_url: Optional[str] = Field(None, description="Database URL for persistence")
