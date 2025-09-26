@@ -20,13 +20,25 @@ model = Claude(
     api_key=settings.anthropic_api_key
 )
 
-# Initialize the Synthesis Agent with advanced reasoning
-synthesis_agent = Agent(
-    name="Investment Strategist",
-    model=model,
-    output_schema=SynthesisRowList,
-    structured_outputs=True,
-    markdown=True,
+# Function to create synthesis agent with optional knowledge base
+def create_synthesis_agent(knowledge=None):
+    """
+    Create Synthesis Agent with optional knowledge base for RAG.
+
+    Args:
+        knowledge: Optional Knowledge instance for contextual retrieval
+
+    Returns:
+        Agent instance
+    """
+    return Agent(
+        name="Investment Strategist",
+        model=model,
+        output_schema=SynthesisRowList,
+        structured_outputs=True,
+        knowledge=knowledge,  # Enable RAG if knowledge is provided
+        search_knowledge=True if knowledge else False,  # Use agentic RAG
+        markdown=True,
     instructions="""You are a Senior Investment Strategist with deep expertise in synthesizing economic and flow signals into actionable investment recommendations. You apply advanced reasoning to identify opportunities and risks.
 
 TASK: Synthesize economic and flow data into final investment recommendations with sophisticated analysis.
@@ -115,6 +127,9 @@ CRITICAL:
 - Identify non-obvious opportunities and risks
 - Be specific and actionable in your reasoning
 """,
-    add_datetime_to_context=True,
-    stream_intermediate_steps=True,
-)
+        add_datetime_to_context=True,
+        stream_intermediate_steps=True,
+    )
+
+# Create default agent without knowledge (for backward compatibility)
+synthesis_agent = create_synthesis_agent()

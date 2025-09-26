@@ -173,9 +173,9 @@ class SynthesisRowList(BaseModel):
 class Agent1Output(BaseModel):
     """Complete output from investment analysis workflow."""
 
-    econ_table: List[EconRow] = Field(..., description="Economic analysis results")
-    flow_table: List[FlowRow] = Field(..., description="Fund flow analysis results")
-    synthesis_table: List[SynthesisRow] = Field(..., description="Synthesized recommendations")
+    econ_table: List[SimpleEconRow] = Field(..., description="Economic analysis results")
+    flow_table: List[SimpleFlowRow] = Field(..., description="Fund flow analysis results")
+    synthesis_table: List[SimpleSynthesisRow] = Field(..., description="Synthesized recommendations")
     risk_matrix: List[RiskCell] = Field(default_factory=list, description="Risk assessment")
     weights: dict = Field(..., description="Applied weights")
     toggles: dict = Field(..., description="Applied toggles")

@@ -9,9 +9,10 @@ from agno.workflow import Workflow
 from agno.workflow.step import Step
 from agno.workflow.types import StepOutput, WorkflowExecutionInput
 
-from src.agents.econ_agent import econ_agent
-from src.agents.flows_agent import flows_agent
-from src.agents.synthesis_agent import synthesis_agent
+from src.agents.econ_agent import create_econ_agent
+from src.agents.flows_agent import create_flows_agent
+from src.agents.synthesis_agent import create_synthesis_agent
+from src.utils.knowledge_manager import get_knowledge_manager
 from src.schemas.models import Agent1Output, WorkflowInput
 from src.utils.logging import get_logger, log_agent_step
 
@@ -46,6 +47,16 @@ async def investment_analysis_execution(
         weights=input_data.weights,
         scenario=input_data.scenario,
     )
+
+    # Initialize knowledge manager for contextual RAG
+    knowledge_manager = get_knowledge_manager()
+    knowledge = knowledge_manager.knowledge
+
+    # Create agents with shared knowledge base
+    # Tool interception is handled inside agent creation functions
+    econ_agent = create_econ_agent(knowledge)
+    flows_agent = create_flows_agent(knowledge)
+    synthesis_agent = create_synthesis_agent(knowledge)
 
     try:
         # Phase 1: Economic Analysis

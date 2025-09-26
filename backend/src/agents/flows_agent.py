@@ -31,24 +31,37 @@ if not tavily_api_key or tavily_api_key == 'your_tavily_api_key_here':
     print("\nYou can get a free API key at: https://tavily.com")
     sys.exit(1)
 
-# Initialize the Flows Agent
-flows_agent = Agent(
-    name="Flow Analyst",
-    model=Claude(id=settings.flows_model, api_key=settings.anthropic_api_key),
-    output_schema=FlowRowList,
-    structured_outputs=True,
-    tools=[
-        AlphaVantageTool(),
-        YFinanceTools(),
-        TavilyTools(
-            api_key=tavily_api_key,
-            search_depth="advanced",
-            include_answer=True,
-            max_tokens=6000
-        ),
-        WebsiteTools()
-    ],
-    markdown=True,
+# Function to create flows agent with optional knowledge base
+def create_flows_agent(knowledge=None):
+    """
+    Create Flows Agent with optional knowledge base for RAG.
+
+    Args:
+        knowledge: Optional Knowledge instance for contextual retrieval
+
+    Returns:
+        Agent instance
+    """
+    from src.utils.tool_interceptor import create_capture_hook
+
+    # Create capture hook for all tool calls
+    capture_hook = create_capture_hook(tool_name="FlowsAgent")
+
+    return Agent(
+        name="Flow Analyst",
+        model=Claude(id=settings.flows_model, api_key=settings.anthropic_api_key),
+        output_schema=FlowRowList,
+        structured_outputs=True,
+        knowledge=knowledge,  # Enable RAG if knowledge is provided
+        search_knowledge=True if knowledge else False,  # Use agentic RAG
+        tools=[
+            AlphaVantageTool(),
+            YFinanceTools(),
+            TavilyTools(api_key=tavily_api_key, search_depth="advanced", include_answer=True, max_tokens=6000),
+            WebsiteTools()
+        ],
+        tool_hooks=[capture_hook],  # Native Agno hook for capturing responses
+        markdown=True,
     instructions="""You are a Senior Fund Flow Analyst specializing in tracking investment flows and market momentum.
 
 TASK: Analyze fund flows and investor positioning for specified regions and product types.
@@ -104,6 +117,9 @@ PRODUCT TYPES: Map to 'Equities', 'Bonds', 'Property', 'Alternatives'.
 
 IMPORTANT: Be precise with net_flows_6m calculations and clearly indicate momentum direction.
 """,
-    add_datetime_to_context=True,
-    stream_intermediate_steps=True,
-)
+        add_datetime_to_context=True,
+        stream_intermediate_steps=True,
+    )
+
+# Create default agent without knowledge (for backward compatibility)
+flows_agent = create_flows_agent()

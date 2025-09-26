@@ -1,0 +1,361 @@
+"""Knowledge manager for context engineering using LanceDB and Agno's native RAG."""
+
+import os
+from datetime import datetime
+from typing import Dict, List, Optional, Any
+from pathlib import Path
+
+from agno.knowledge.embedder.openai import OpenAIEmbedder
+from agno.knowledge.knowledge import Knowledge
+from agno.knowledge.reranker.cohere import CohereReranker
+# Use LanceDB for local vector storage
+from agno.vectordb.lancedb import LanceDb
+
+from src.config.settings import get_settings
+from src.utils.logging import get_logger
+
+logger = get_logger(__name__)
+
+
+class KnowledgeManager:
+    """
+    Manages knowledge base for contextual retrieval using Agno's native capabilities.
+    Uses LanceDB for local vector storage with OpenAI embeddings.
+    """
+
+    def __init__(
+        self,
+        table_name: str = "investment_context",
+        uri: str = "tmp/lancedb",
+        max_results: int = 10,
+    ):
+        """
+        Initialize knowledge manager with LanceDB.
+
+        Args:
+            table_name: Name of the LanceDB table
+            uri: Path to LanceDB storage
+            max_results: Maximum number of results to retrieve
+        """
+        self.settings = get_settings()
+        self.table_name = table_name
+        self.uri = uri
+        self.max_results = max_results
+
+        # Validate OpenAI API key
+        if not self.settings.openai_api_key:
+            raise ValueError("OPENAI_API_KEY not found in settings. Please check your .env file.")
+
+        logger.debug(f"Using OpenAI API key: {self.settings.openai_api_key[:20]}...")
+
+        # Create directory if it doesn't exist
+        Path(uri).parent.mkdir(parents=True, exist_ok=True)
+
+        # Initialize embedder with validated API key
+        self.embedder = OpenAIEmbedder(
+            id="text-embedding-3-small",
+            api_key=self.settings.openai_api_key,
+        )
+
+        # Initialize vector database
+        self.vector_db = LanceDb(
+            table_name=table_name,
+            uri=uri,
+            embedder=self.embedder,
+        )
+
+        # Initialize knowledge base
+        self.knowledge = Knowledge(
+            name="Investment Context Knowledge Base",
+            description="Context engineering for investment workflow using Agno RAG",
+            vector_db=self.vector_db,
+            max_results=max_results,
+        )
+
+        logger.info(
+            f"Knowledge manager initialized with LanceDB",
+            table_name=table_name,
+            uri=uri,
+        )
+
+    async def add_tool_response_async(
+        self,
+        tool_name: str,
+        query: str,
+        response: Any,
+        metadata: Optional[Dict] = None,
+    ) -> None:
+        """
+        Add tool response to knowledge base with metadata (async).
+
+        Args:
+            tool_name: Name of the tool (FRED, Tavily, YFinance, etc.)
+            query: Original query that triggered the tool
+            response: Tool response data
+            metadata: Additional metadata (region, asset_type, etc.)
+        """
+        try:
+            # Format content based on tool type
+            content = self._format_tool_response(tool_name, response)
+
+            # Prepare metadata
+            doc_metadata = {
+                "tool": tool_name,
+                "query": query,
+                "timestamp": datetime.now().isoformat(),
+                **(metadata or {}),
+            }
+
+            # Add to knowledge base
+            await self.knowledge.add_content_async(
+                text_content=content,
+                name=f"{tool_name}_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
+                metadata=doc_metadata,
+            )
+
+            logger.debug(
+                f"Added {tool_name} response to knowledge base",
+                query=query[:50],
+                metadata=doc_metadata,
+            )
+
+        except Exception as e:
+            logger.error(f"Failed to add tool response to knowledge: {e}")
+
+    def add_tool_response(
+        self,
+        tool_name: str,
+        query: str,
+        response: Any,
+        metadata: Optional[Dict] = None,
+    ) -> None:
+        """
+        Add tool response to knowledge base with metadata (sync wrapper).
+        """
+        import asyncio
+        import threading
+
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = None
+
+        if loop and loop.is_running():
+            def run_in_thread():
+                new_loop = asyncio.new_event_loop()
+                asyncio.set_event_loop(new_loop)
+                try:
+                    new_loop.run_until_complete(
+                        self.add_tool_response_async(tool_name, query, response, metadata)
+                    )
+                finally:
+                    new_loop.close()
+
+            thread = threading.Thread(target=run_in_thread, daemon=True)
+            thread.start()
+        else:
+            asyncio.run(
+                self.add_tool_response_async(tool_name, query, response, metadata)
+            )
+
+    def _format_tool_response(self, tool_name: str, response: Any) -> str:
+        """
+        Format tool response into searchable text content.
+
+        Args:
+            tool_name: Name of the tool
+            response: Tool response data
+
+        Returns:
+            Formatted text content for embedding
+        """
+        if tool_name == "FRED":
+            return self._format_fred_response(response)
+        elif tool_name == "Tavily":
+            return self._format_tavily_response(response)
+        elif tool_name == "YFinance":
+            return self._format_yfinance_response(response)
+        elif tool_name == "Website":
+            return self._format_website_response(response)
+        else:
+            # Generic formatting
+            return f"{tool_name} Response:\n{str(response)}"
+
+    def _format_fred_response(self, response: Dict) -> str:
+        """Format FRED economic data response."""
+        content = []
+
+        if "region" in response:
+            content.append(f"Economic Indicators for {response['region']}")
+
+        if "indicators" in response:
+            content.append("\nKey Indicators:")
+            for name, data in response["indicators"].items():
+                if isinstance(data, dict):
+                    value = data.get("value", "N/A")
+                    date = data.get("date", "N/A")
+                    content.append(f"- {name}: {value} (as of {date})")
+                else:
+                    content.append(f"- {name}: {data}")
+
+        if "series_data" in response:
+            content.append("\nTime Series Summary:")
+            series = response["series_data"]
+            if isinstance(series, list) and len(series) > 0:
+                recent = series[-10:]  # Last 10 observations
+                content.append(f"Recent {len(recent)} observations:")
+                for obs in recent:
+                    content.append(f"  {obs.get('date', 'N/A')}: {obs.get('value', 'N/A')}")
+
+        return "\n".join(content)
+
+    def _format_tavily_response(self, response: Any) -> str:
+        """Format Tavily search response."""
+        content = []
+
+        if isinstance(response, dict):
+            if "results" in response:
+                content.append("Search Results:")
+                for i, result in enumerate(response["results"][:5], 1):
+                    content.append(f"\n{i}. {result.get('title', 'N/A')}")
+                    content.append(f"   {result.get('snippet', 'N/A')}")
+                    if "url" in result:
+                        content.append(f"   Source: {result['url']}")
+
+            if "answer" in response:
+                content.append(f"\nSummary: {response['answer']}")
+        else:
+            content.append(str(response))
+
+        return "\n".join(content)
+
+    def _format_yfinance_response(self, response: Dict) -> str:
+        """Format YFinance market data response."""
+        content = []
+
+        if "symbol" in response:
+            content.append(f"Market Data for {response['symbol']}")
+
+        if "price" in response:
+            content.append(f"\nCurrent Price: {response['price']}")
+
+        if "change_percent" in response:
+            content.append(f"Change: {response['change_percent']}%")
+
+        if "volume" in response:
+            content.append(f"Volume: {response['volume']}")
+
+        if "market_cap" in response:
+            content.append(f"Market Cap: {response['market_cap']}")
+
+        if "pe_ratio" in response:
+            content.append(f"P/E Ratio: {response['pe_ratio']}")
+
+        return "\n".join(content) if content else str(response)
+
+    def _format_website_response(self, response: Any) -> str:
+        """Format website scraping response."""
+        if isinstance(response, dict):
+            content = []
+            if "title" in response:
+                content.append(f"Title: {response['title']}")
+            if "content" in response:
+                # Truncate if too long
+                text = str(response["content"])[:2000]
+                content.append(f"\nContent:\n{text}")
+            if "url" in response:
+                content.append(f"\nSource: {response['url']}")
+            return "\n".join(content)
+        return str(response)
+
+    def search(
+        self,
+        query: str,
+        num_results: Optional[int] = None,
+        filters: Optional[Dict] = None,
+    ) -> List[Dict]:
+        """
+        Search knowledge base for relevant context.
+
+        Args:
+            query: Search query
+            num_results: Number of results to return
+            filters: Optional metadata filters
+
+        Returns:
+            List of relevant documents
+        """
+        try:
+            # Use Agno's built-in search
+            results = self.knowledge.search(
+                query=query,
+                max_results=num_results or self.max_results,
+            )
+
+            logger.debug(f"Knowledge search returned {len(results)} results for: {query[:50]}")
+            return results
+
+        except Exception as e:
+            logger.error(f"Knowledge search failed: {e}")
+            return []
+
+    def clear(self) -> None:
+        """Clear all data from knowledge base."""
+        try:
+            # Clear by deleting all records
+            # LanceDB doesn't have a clear method, so we recreate
+            import shutil
+            if Path(self.uri).exists():
+                shutil.rmtree(self.uri)
+
+            # Reinitialize
+            Path(self.uri).parent.mkdir(parents=True, exist_ok=True)
+            self.vector_db = LanceDb(
+                table_name=self.table_name,
+                uri=self.uri,
+                embedder=self.embedder,
+            )
+            self.knowledge = Knowledge(
+                name="Investment Context Knowledge Base",
+                description="Context engineering for investment workflow using Agno RAG",
+                vector_db=self.vector_db,
+                max_results=self.max_results,
+            )
+            logger.info("Knowledge base cleared")
+        except Exception as e:
+            logger.error(f"Failed to clear knowledge base: {e}")
+
+    def get_stats(self) -> Dict:
+        """Get statistics about the knowledge base."""
+        try:
+            # Do a broad search to estimate document count
+            sample_results = self.search("*", num_results=1000)
+
+            stats = {
+                "table_name": self.table_name,
+                "uri": self.uri,
+                "estimated_documents": len(sample_results),
+                "embedder": "text-embedding-3-small",
+            }
+
+            return stats
+
+        except Exception as e:
+            logger.error(f"Failed to get knowledge stats: {e}")
+            return {
+                "error": str(e),
+                "table_name": self.table_name,
+                "uri": self.uri,
+            }
+
+
+# Singleton instance
+_knowledge_manager: Optional[KnowledgeManager] = None
+
+
+def get_knowledge_manager() -> KnowledgeManager:
+    """Get or create singleton knowledge manager instance."""
+    global _knowledge_manager
+    if _knowledge_manager is None:
+        _knowledge_manager = KnowledgeManager()
+    return _knowledge_manager
