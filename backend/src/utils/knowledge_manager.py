@@ -8,11 +8,10 @@ from pathlib import Path
 from agno.knowledge.embedder.openai import OpenAIEmbedder
 from agno.knowledge.knowledge import Knowledge
 from agno.knowledge.reranker.cohere import CohereReranker
-# Use LanceDB for local vector storage
-from agno.vectordb.lancedb import LanceDb
 
 from src.config.settings import get_settings
 from src.utils.logging import get_logger
+from src.utils.logged_vectordb import LoggedLanceDb
 
 logger = get_logger(__name__)
 
@@ -57,11 +56,12 @@ class KnowledgeManager:
             api_key=self.settings.openai_api_key,
         )
 
-        # Initialize vector database
-        self.vector_db = LanceDb(
+        # Initialize vector database with logging
+        self.vector_db = LoggedLanceDb(
             table_name=table_name,
             uri=uri,
             embedder=self.embedder,
+            verbose=True,
         )
 
         # Initialize knowledge base
@@ -177,6 +177,8 @@ class KnowledgeManager:
             return self._format_yfinance_response(response)
         elif tool_name == "Website":
             return self._format_website_response(response)
+        elif tool_name == "AgentOutput":
+            return self._format_agent_output(response)
         else:
             # Generic formatting
             return f"{tool_name} Response:\n{str(response)}"
@@ -268,6 +270,50 @@ class KnowledgeManager:
             return "\n".join(content)
         return str(response)
 
+    def _format_agent_output(self, response: Any) -> str:
+        """Format agent structured output (EconRow/FlowRow lists)."""
+        import json
+
+        content = []
+
+        if isinstance(response, dict):
+            agent_type = response.get("agent_type", "Unknown")
+            rows = response.get("rows", [])
+
+            content.append(f"Agent Analysis: {agent_type}")
+            content.append(f"Generated {len(rows)} analysis rows\n")
+
+            if agent_type == "EconAgent":
+                content.append("Economic Analysis Results:")
+                for row in rows:
+                    content.append(f"\n- Region: {row.get('region', 'N/A')}, Asset: {row.get('asset_type', 'N/A')}")
+                    content.append(f"  Growth Score: {row.get('growth', 0):.1f}")
+                    content.append(f"  Policy Score: {row.get('policy', 0):.1f}")
+                    content.append(f"  Valuation Score: {row.get('valuation', 0):.1f}")
+                    content.append(f"  Overall Score: {row.get('score', 0):.1f}")
+                    if 'meta' in row:
+                        meta = row['meta']
+                        content.append(f"  Source: {meta.get('source', 'N/A')}")
+
+            elif agent_type == "FlowsAgent":
+                content.append("Fund Flow Analysis Results:")
+                for row in rows:
+                    content.append(f"\n- Region: {row.get('region', 'N/A')}, Product: {row.get('product_type', 'N/A')}")
+                    content.append(f"  Net Flows (6M): ${row.get('net_flows_6m', 0):.1f}B")
+                    content.append(f"  Momentum: {row.get('momentum', 0)}")
+                    content.append(f"  Strategy Tags: {', '.join(row.get('strategy_tags', []))}")
+                    content.append(f"  Flow Score: {row.get('score', 0):.1f}")
+                    if 'meta' in row:
+                        meta = row['meta']
+                        content.append(f"  Source: {meta.get('source', 'N/A')}")
+            else:
+                # Generic JSON formatting
+                content.append(json.dumps(response, indent=2, default=str))
+
+            return "\n".join(content)
+
+        return str(response)
+
     def search(
         self,
         query: str,
@@ -310,10 +356,11 @@ class KnowledgeManager:
 
             # Reinitialize
             Path(self.uri).parent.mkdir(parents=True, exist_ok=True)
-            self.vector_db = LanceDb(
+            self.vector_db = LoggedLanceDb(
                 table_name=self.table_name,
                 uri=self.uri,
                 embedder=self.embedder,
+                verbose=True,
             )
             self.knowledge = Knowledge(
                 name="Investment Context Knowledge Base",

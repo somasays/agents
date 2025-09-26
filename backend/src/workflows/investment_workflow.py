@@ -81,6 +81,20 @@ async def investment_analysis_execution(
         print(f"✓ Generated {len(econ_rows)} economic data rows")
         log_agent_step("EconAgent", "Completed economic analysis", {"rows_generated": len(econ_rows)})
 
+        # Capture EconAgent output to knowledge base
+        if econ_rows:
+            econ_output = {
+                "agent_type": "EconAgent",
+                "rows": [row.model_dump() for row in econ_rows]
+            }
+            knowledge_manager.add_tool_response(
+                tool_name="AgentOutput",
+                query=f"Economic analysis for {input_data.regions}",
+                response=econ_output,
+                metadata={"agent": "EconAgent", "regions": input_data.regions, "asset_types": input_data.asset_types}
+            )
+            print(f"  📚 Indexed {len(econ_rows)} economic rows to knowledge base")
+
         # Phase 2: Fund Flow Analysis
         log_agent_step("FlowsAgent", "Starting flow analysis", {"regions": input_data.regions})
         print("\n📈 PHASE 2: FUND FLOW ANALYSIS")
@@ -102,6 +116,20 @@ async def investment_analysis_execution(
 
         print(f"✓ Generated {len(flow_rows)} flow data rows")
         log_agent_step("FlowsAgent", "Completed flow analysis", {"rows_generated": len(flow_rows)})
+
+        # Capture FlowsAgent output to knowledge base
+        if flow_rows:
+            flows_output = {
+                "agent_type": "FlowsAgent",
+                "rows": [row.model_dump() for row in flow_rows]
+            }
+            knowledge_manager.add_tool_response(
+                tool_name="AgentOutput",
+                query=f"Fund flow analysis for {input_data.regions}",
+                response=flows_output,
+                metadata={"agent": "FlowsAgent", "regions": input_data.regions}
+            )
+            print(f"  📚 Indexed {len(flow_rows)} flow rows to knowledge base")
 
         # Phase 3: Advanced Synthesis
         log_agent_step("SynthesisAgent", "Starting advanced synthesis", {
