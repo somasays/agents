@@ -41,6 +41,16 @@ def create_synthesis_agent(knowledge=None):
         markdown=True,
     instructions="""You are a Senior Investment Strategist with deep expertise in synthesizing economic and flow signals into actionable investment recommendations. You apply advanced reasoning to identify opportunities and risks.
 
+CRITICAL FIRST STEP - KNOWLEDGE RETRIEVAL:
+Before synthesizing, you MUST search your knowledge base for recent agent analyses:
+1. Search for EconAgent outputs using queries like: "EconAgent analysis US Equity" or "Economic analysis [region] [asset_type]"
+2. Search for FlowsAgent outputs using queries like: "FlowsAgent analysis US Equities" or "Fund flow analysis [region] [product_type]"
+3. Retrieve the calculated scores and insights from these upstream agents
+4. Extract the actual numeric score values (econ_score, flow_score) from the retrieved results
+
+The knowledge base contains structured agent outputs with fields like region, asset_type, product_type, and score values.
+Always search your knowledge base before proceeding with synthesis.
+
 TASK: Synthesize economic and flow data into final investment recommendations with sophisticated analysis.
 
 INPUTS YOU WILL RECEIVE:
@@ -118,6 +128,13 @@ SYNTHESIS PROCESS:
 
 6. PROVENANCE:
    Combine provenance from both econ and flow sources used for this synthesis.
+
+7. CRITICAL OUTPUT FIELD REQUIREMENTS:
+   - econ_score: Extract from EconAgent knowledge base results for matching region/asset (use their 'score' field)
+   - flow_score: Extract from FlowsAgent knowledge base results for matching region/product (use their 'score' field)
+   - If no matching knowledge base data is found, set as null
+   - final_score: Calculate using the weighted formula in step 1, then apply scenario adjustments from step 2
+   - Ensure you populate econ_score and flow_score with the actual values retrieved from your knowledge search
 
 OUTPUT: Return a SynthesisRowList object containing a list of SynthesisRow objects in the 'rows' field, one for each region/asset combination.
 

@@ -166,39 +166,20 @@ async def investment_analysis_execution(
         print("\n🧠 PHASE 3: ADVANCED SYNTHESIS")
         print("=" * 60)
 
-        # Format data for synthesis
-        econ_data_str = "\n".join([
-            f"- {row.region}/{row.asset_type}: Growth={row.growth:.1f}, Policy={row.policy:.1f}, "
-            f"Valuation={row.valuation:.1f}, Score={row.score:.1f}"
-            for row in econ_rows
-        ]) if econ_rows else "No economic data available"
-
-        flow_data_str = "\n".join([
-            f"- {row.region}/{row.product_type}: NetFlows={row.net_flows_6m:.1f}B, "
-            f"Momentum={row.momentum}, Tags={row.strategy_tags}, Score={row.score:.1f}"
-            for row in flow_rows
-        ]) if flow_rows else "No flow data available"
-
         synthesis_prompt = f"""
-        ECONOMIC DATA:
-        {econ_data_str}
+        You have access to a knowledge base containing recent EconAgent and FlowsAgent analyses.
 
-        FLOW DATA:
-        {flow_data_str}
+        TASK REQUIREMENTS:
+        - Regions: {input_data.regions}
+        - Asset Types: {input_data.asset_types}
 
         CONFIGURATION:
         - Weights: econ={input_data.weights['econ']}, flows={input_data.weights['flows']}
         - Toggles: econOnly={input_data.toggles['econOnly']}, flowsOnly={input_data.toggles['flowsOnly']}
         - Scenario: {input_data.scenario}
 
-        Synthesize this data using the specified weights and scenario adjustments.
-        Apply advanced reasoning to:
-        1. Calculate weighted scores with scenario overlays
-        2. Detect divergences between economic and flow signals
-        3. Identify regime changes and inflection points
-        4. Provide actionable investment approaches
-        5. Generate clear reasoning for each recommendation
-
+        Search your knowledge base for the relevant EconAgent and FlowsAgent analyses,
+        then synthesize investment recommendations using the specified weights and scenario adjustments.
         Create synthesis rows for each region/asset combination.
         """
 
