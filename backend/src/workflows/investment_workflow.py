@@ -76,24 +76,38 @@ async def investment_analysis_execution(
 
         logger.info("Executing EconAgent", prompt_length=len(econ_prompt))
         econ_result = await econ_agent.arun(econ_prompt)
-        econ_rows = econ_result.content.rows if hasattr(econ_result, 'content') and hasattr(econ_result.content, 'rows') else []
+
+        # Extract rows from structured output
+        if hasattr(econ_result, 'content'):
+            if hasattr(econ_result.content, 'rows'):
+                econ_rows = econ_result.content.rows
+            elif isinstance(econ_result.content, dict) and 'rows' in econ_result.content:
+                econ_rows = econ_result.content['rows']
+            else:
+                econ_rows = []
+        else:
+            econ_rows = []
 
         print(f"✓ Generated {len(econ_rows)} economic data rows")
         log_agent_step("EconAgent", "Completed economic analysis", {"rows_generated": len(econ_rows)})
 
         # Capture EconAgent output to knowledge base
         if econ_rows:
-            econ_output = {
-                "agent_type": "EconAgent",
-                "rows": [row.model_dump() for row in econ_rows]
-            }
-            knowledge_manager.add_tool_response(
-                tool_name="AgentOutput",
-                query=f"Economic analysis for {input_data.regions}",
-                response=econ_output,
-                metadata={"agent": "EconAgent", "regions": input_data.regions, "asset_types": input_data.asset_types}
-            )
-            print(f"  📚 Indexed {len(econ_rows)} economic rows to knowledge base")
+            try:
+                econ_output = {
+                    "agent_type": "EconAgent",
+                    "rows": [row.model_dump() for row in econ_rows]
+                }
+                await knowledge_manager.add_tool_response_async(
+                    tool_name="AgentOutput",
+                    query=f"Economic analysis for {input_data.regions}",
+                    response=econ_output,
+                    metadata={"agent": "EconAgent", "regions": input_data.regions, "asset_types": input_data.asset_types}
+                )
+                print(f"  ✅ Captured {len(econ_rows)} economic rows to knowledge base")
+            except Exception as e:
+                print(f"  ❌ Failed to capture EconAgent output: {e}")
+                logger.error(f"EconAgent output capture failed: {e}")
 
         # Phase 2: Fund Flow Analysis
         log_agent_step("FlowsAgent", "Starting flow analysis", {"regions": input_data.regions})
@@ -112,24 +126,37 @@ async def investment_analysis_execution(
 
         logger.info("Executing FlowsAgent", prompt_length=len(flows_prompt))
         flows_result = await flows_agent.arun(flows_prompt)
-        flow_rows = flows_result.content.rows if hasattr(flows_result, 'content') and hasattr(flows_result.content, 'rows') else []
+        # Extract rows from structured output
+        if hasattr(flows_result, 'content'):
+            if hasattr(flows_result.content, 'rows'):
+                flow_rows = flows_result.content.rows
+            elif isinstance(flows_result.content, dict) and 'rows' in flows_result.content:
+                flow_rows = flows_result.content['rows']
+            else:
+                flow_rows = []
+        else:
+            flow_rows = []
 
         print(f"✓ Generated {len(flow_rows)} flow data rows")
         log_agent_step("FlowsAgent", "Completed flow analysis", {"rows_generated": len(flow_rows)})
 
         # Capture FlowsAgent output to knowledge base
         if flow_rows:
-            flows_output = {
-                "agent_type": "FlowsAgent",
-                "rows": [row.model_dump() for row in flow_rows]
-            }
-            knowledge_manager.add_tool_response(
-                tool_name="AgentOutput",
-                query=f"Fund flow analysis for {input_data.regions}",
-                response=flows_output,
-                metadata={"agent": "FlowsAgent", "regions": input_data.regions}
-            )
-            print(f"  📚 Indexed {len(flow_rows)} flow rows to knowledge base")
+            try:
+                flows_output = {
+                    "agent_type": "FlowsAgent",
+                    "rows": [row.model_dump() for row in flow_rows]
+                }
+                await knowledge_manager.add_tool_response_async(
+                    tool_name="AgentOutput",
+                    query=f"Fund flow analysis for {input_data.regions}",
+                    response=flows_output,
+                    metadata={"agent": "FlowsAgent", "regions": input_data.regions}
+                )
+                print(f"  ✅ Captured {len(flow_rows)} flow rows to knowledge base")
+            except Exception as e:
+                print(f"  ❌ Failed to capture FlowsAgent output: {e}")
+                logger.error(f"FlowsAgent output capture failed: {e}")
 
         # Phase 3: Advanced Synthesis
         log_agent_step("SynthesisAgent", "Starting advanced synthesis", {

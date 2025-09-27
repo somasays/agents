@@ -100,11 +100,44 @@ class KnowledgeManager:
 
             # Prepare metadata
             doc_metadata = {
-                "tool": tool_name,
-                "query": query,
+                "tool": self._normalize_tool_name(tool_name),
+                "query": query[:100],
                 "timestamp": datetime.now().isoformat(),
                 **(metadata or {}),
             }
+
+            # Enrich with data category classification
+            doc_metadata["data_category"] = self._classify_data_category(tool_name, response)
+
+            # Ensure region and asset_type are extracted if not already present
+            if 'region' not in doc_metadata:
+                region = self._extract_region(response, content)
+                if region:
+                    doc_metadata['region'] = region
+
+            if 'asset_type' not in doc_metadata:
+                asset_type = self._extract_asset_type(response, content)
+                if asset_type:
+                    doc_metadata['asset_type'] = asset_type
+
+            # For AgentOutput, extract additional structured metadata
+            if tool_name == "AgentOutput" and isinstance(response, dict):
+                if 'rows' in response and len(response['rows']) > 0:
+                    doc_metadata['row_count'] = len(response['rows'])
+                    # Extract unique regions and asset/product types
+                    regions = set()
+                    types = set()
+                    for row in response['rows']:
+                        if 'region' in row:
+                            regions.add(row['region'])
+                        if 'asset_type' in row:
+                            types.add(row['asset_type'])
+                        if 'product_type' in row:
+                            types.add(row['product_type'])
+                    if regions and 'region' not in doc_metadata:
+                        doc_metadata['regions'] = ','.join(sorted(regions))
+                    if types and 'asset_type' not in doc_metadata:
+                        doc_metadata['types'] = ','.join(sorted(types))
 
             # Add to knowledge base
             await self.knowledge.add_content_async(
@@ -398,6 +431,105 @@ class KnowledgeManager:
             logger.info("Knowledge base cleared")
         except Exception as e:
             logger.error(f"Failed to clear knowledge base: {e}")
+
+    def _normalize_tool_name(self, tool_name: str) -> str:
+        """Normalize tool names for consistent metadata."""
+        name_map = {
+            "EconAgent": "economic_agent",
+            "FlowsAgent": "flows_agent",
+            "FRED": "fred",
+            "Tavily": "tavily",
+            "YFinance": "yfinance",
+            "AlphaVantage": "alpha_vantage",
+            "Website": "website",
+            "AgentOutput": "agent_output",
+        }
+        return name_map.get(tool_name, tool_name.lower())
+
+    def _classify_data_category(self, tool_name: str, response: Any) -> str:
+        """Classify data category for better organization."""
+        if tool_name in ["EconAgent", "FRED"]:
+            return "economic_indicator"
+        elif tool_name in ["FlowsAgent", "AlphaVantage"]:
+            return "fund_flows"
+        elif tool_name in ["YFinance"]:
+            return "market_data"
+        elif tool_name in ["Tavily", "Website"]:
+            return "web_search"
+        elif tool_name == "AgentOutput":
+            return "agent_analysis"
+        return "other"
+
+    def _extract_region(self, response: Any, content: str) -> Optional[str]:
+        """Extract region from response or content."""
+        # Try from ToolResponse data
+        if hasattr(response, 'data') and isinstance(response.data, dict):
+            if 'region' in response.data:
+                return response.data['region']
+
+        # Try from content string matching
+        regions = ["US", "Europe", "Asia", "Global"]
+        for region in regions:
+            if region in content[:200]:
+                return region
+
+        return None
+
+    def _extract_asset_type(self, response: Any, content: str) -> Optional[str]:
+        """Extract asset type from response or content."""
+        # Try from ToolResponse data
+        if hasattr(response, 'data') and isinstance(response.data, dict):
+            if 'asset_type' in response.data:
+                return response.data['asset_type']
+
+        # Try from content string matching
+        asset_types = ["Equity", "Equities", "Bonds", "Property", "Real Estate", "Alternatives"]
+        for asset_type in asset_types:
+            if asset_type in content[:200]:
+                # Normalize
+                if asset_type in ["Equity", "Equities"]:
+                    return "Equity"
+                elif asset_type in ["Property", "Real Estate"]:
+                    return "Property"
+                return asset_type
+
+        return None
+
+    def create_indexes(self) -> None:
+        """
+        Create scalar indexes on metadata columns for optimal filtering.
+
+        Creates:
+        - BITMAP indexes on categorical columns (tool, region, asset_type, data_category, data_source)
+        - BTREE index on timestamp for range queries
+        """
+        try:
+            import lancedb
+
+            # Access underlying LanceDB table
+            lance_table = self.vector_db.get_table()
+
+            # BITMAP indexes for low-cardinality categorical fields
+            categorical_fields = ["tool", "region", "asset_type", "data_category", "data_source"]
+
+            for field in categorical_fields:
+                try:
+                    logger.info(f"Creating BITMAP index on {field}")
+                    lance_table.create_index(field, index_type="BITMAP")
+                except Exception as e:
+                    logger.warning(f"Failed to create BITMAP index on {field}: {e}")
+
+            # BTREE index for timestamp range queries
+            try:
+                logger.info("Creating BTREE index on timestamp")
+                lance_table.create_index("timestamp", index_type="BTREE")
+            except Exception as e:
+                logger.warning(f"Failed to create BTREE index on timestamp: {e}")
+
+            logger.info("Scalar indexes created successfully")
+
+        except Exception as e:
+            logger.error(f"Failed to create indexes: {e}")
 
     def get_stats(self) -> Dict:
         """Get statistics about the knowledge base."""

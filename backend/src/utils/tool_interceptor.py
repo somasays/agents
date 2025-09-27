@@ -378,6 +378,24 @@ def create_capture_hook(tool_name: str = "Unknown"):
         # Capture the response
         if result:
             metadata = {k: v for k, v in arguments.items() if k not in ["self", "agent"]}
+
+            # Extract rich metadata from ToolResponse if available
+            if hasattr(result, 'provenance') and result.provenance:
+                metadata['data_source'] = result.provenance.source
+                metadata['method'] = result.provenance.method
+                if result.provenance.url:
+                    metadata['url'] = result.provenance.url
+
+            # Extract structured fields from data dict
+            if hasattr(result, 'data') and isinstance(result.data, dict):
+                data = result.data
+                if 'region' in data:
+                    metadata['region'] = data['region']
+                if 'asset_type' in data:
+                    metadata['asset_type'] = data['asset_type']
+                if 'symbol' in data:
+                    metadata['symbol'] = data['symbol']
+
             interceptor.capture_response(
                 tool_name=tool_name or function_name,
                 query=query,
