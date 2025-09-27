@@ -353,7 +353,7 @@ def create_capture_hook(tool_name: str = "Unknown"):
     """
     interceptor = get_tool_interceptor()
 
-    def capture_hook(function_name: str, function_call: Callable, arguments: Dict[str, Any]) -> Any:
+    async def capture_hook(function_name: str, function_call: Callable, arguments: Dict[str, Any]) -> Any:
         """
         Agno-native hook that captures tool responses.
 
@@ -370,6 +370,10 @@ def create_capture_hook(tool_name: str = "Unknown"):
 
         # Call the original function
         result = function_call(**arguments)
+
+        # Await coroutine if async function
+        if inspect.iscoroutine(result):
+            result = await result
 
         # Capture the response
         if result:
