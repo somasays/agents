@@ -167,21 +167,48 @@ class KnowledgeManager:
             response: Tool response data
 
         Returns:
-            Formatted text content for embedding
+            Formatted text content for embedding (cleaned for encoding)
         """
         if tool_name == "FRED":
-            return self._format_fred_response(response)
+            content = self._format_fred_response(response)
         elif tool_name == "Tavily":
-            return self._format_tavily_response(response)
+            content = self._format_tavily_response(response)
         elif tool_name == "YFinance":
-            return self._format_yfinance_response(response)
+            content = self._format_yfinance_response(response)
         elif tool_name == "Website":
-            return self._format_website_response(response)
+            content = self._format_website_response(response)
         elif tool_name == "AgentOutput":
-            return self._format_agent_output(response)
+            content = self._format_agent_output(response)
         else:
-            # Generic formatting
-            return f"{tool_name} Response:\n{str(response)}"
+            content = f"{tool_name} Response:\n{str(response)}"
+
+        return self._sanitize_unicode(content)
+
+    def _sanitize_unicode(self, text: str) -> str:
+        """
+        Sanitize Unicode characters that may cause encoding issues.
+
+        Args:
+            text: Input text with potential Unicode characters
+
+        Returns:
+            Text with problematic Unicode characters replaced with ASCII equivalents
+        """
+        replacements = {
+            '\u2014': '--',
+            '\u2013': '-',
+            '\u2018': "'",
+            '\u2019': "'",
+            '\u201c': '"',
+            '\u201d': '"',
+            '\u2026': '...',
+            '\u00a0': ' ',
+        }
+
+        for unicode_char, ascii_char in replacements.items():
+            text = text.replace(unicode_char, ascii_char)
+
+        return text.encode('ascii', errors='ignore').decode('ascii')
 
     def _format_fred_response(self, response: Dict) -> str:
         """Format FRED economic data response."""
