@@ -4,6 +4,7 @@ from typing import List, Optional
 
 from agno.agent import Agent
 from agno.models.anthropic import Claude
+from agno.models.openai import OpenAIChat
 
 from src.config.settings import get_settings
 from src.schemas.models import SynthesisRow, SynthesisRowList
@@ -13,12 +14,6 @@ logger = get_logger(__name__)
 
 # Get settings
 settings = get_settings()
-
-# Always use Claude for synthesis (opus model for advanced reasoning)
-model = Claude(
-    id=settings.synthesis_model,
-    api_key=settings.anthropic_api_key
-)
 
 # Function to create synthesis agent with optional knowledge base
 def create_synthesis_agent(knowledge=None):
@@ -31,6 +26,25 @@ def create_synthesis_agent(knowledge=None):
     Returns:
         Agent instance
     """
+    # Build instructions list for Agno's citation pattern
+    base_instructions = _get_synthesis_instructions()
+
+    if knowledge:
+        # Add Agno's standard RAG citation instructions
+        instructions = [
+            "Include sources in your response.",
+            "Always search your knowledge before answering the question.",
+            base_instructions
+        ]
+    else:
+        instructions = base_instructions
+
+    # Select model based on model name
+    if settings.synthesis_model.startswith('gpt'):
+        model = OpenAIChat(id=settings.synthesis_model, api_key=settings.openai_api_key)
+    else:
+        model = Claude(id=settings.synthesis_model, api_key=settings.anthropic_api_key)
+
     return Agent(
         name="Investment Strategist",
         model=model,
@@ -39,17 +53,40 @@ def create_synthesis_agent(knowledge=None):
         knowledge=knowledge,  # Enable RAG if knowledge is provided
         search_knowledge=True if knowledge else False,  # Use agentic RAG
         markdown=True,
-    instructions="""You are a Senior Investment Strategist with deep expertise in synthesizing economic and flow signals into actionable investment recommendations. You apply advanced reasoning to identify opportunities and risks.
+        instructions=instructions,
+        add_datetime_to_context=True,
+        stream_intermediate_steps=True,
+    )
+
+def _get_synthesis_instructions():
+    """Get synthesis agent instructions."""
+    return """You are a Senior Investment Strategist with deep expertise in synthesizing economic and flow signals into actionable investment recommendations. You apply advanced reasoning to identify opportunities and risks.
 
 CRITICAL FIRST STEP - KNOWLEDGE RETRIEVAL:
-Before synthesizing, you MUST search your knowledge base for recent agent analyses:
+Before synthesizing, you MUST search your knowledge base for recent agent analyses AND raw data:
+
+STEP 1 - Get Aggregated Scores:
 1. Search for EconAgent outputs using queries like: "EconAgent analysis US Equity" or "Economic analysis [region] [asset_type]"
 2. Search for FlowsAgent outputs using queries like: "FlowsAgent analysis US Equities" or "Fund flow analysis [region] [product_type]"
-3. Retrieve the calculated scores and insights from these upstream agents
-4. Extract the actual numeric score values (econ_score, flow_score) from the retrieved results
+3. Extract the calculated scores (econ_score, flow_score) from these agent outputs
 
-The knowledge base contains structured agent outputs with fields like region, asset_type, product_type, and score values.
-Always search your knowledge base before proceeding with synthesis.
+STEP 2 - Get Raw Economic Data for Rich Analysis:
+4. Search for FRED economic indicators: "GDPC1", "UNRATE unemployment", "CPIAUCSL inflation", "DFF interest rate"
+5. Search for market valuation data: "S&P 500 P/E ratio", "equity valuation"
+6. Search for policy updates: "Fed policy September 2025", "monetary policy stance"
+
+STEP 3 - Get Raw Flow Data for Rich Analysis:
+7. Search for ETF price and flow data: "SPY ETF", "AGG bonds", "IYR property", "QAI alternatives"
+8. Search for fund flow reports: "fund flows report", "Morningstar flows", "ETF flows"
+
+STEP 4 - Use Raw Data to Enrich Your Recommendations:
+9. Reference specific economic indicators with actual values and dates
+10. Quote policy statements and market conditions
+11. Cite flow data with specific dollar amounts and momentum indicators
+12. Provide data-driven justification for your recommendations
+
+The knowledge base contains both structured agent outputs AND raw tool responses with detailed data points.
+Always search comprehensively before proceeding with synthesis.
 
 TASK: Synthesize economic and flow data into final investment recommendations with sophisticated analysis.
 
@@ -114,17 +151,28 @@ SYNTHESIS PROCESS:
    - 0-20: "duration" (flight to quality, long duration)
 
 5. REASONING (the "why" field):
-   Provide 2-3 KEY insights that explain your recommendation:
-   - Highlight divergences or confirmations between econ/flows
-   - Note regime changes or inflection points
-   - Explain scenario impacts
-   - Identify specific opportunities or risks
+   Provide 2-3 KEY insights that explain your recommendation.
+   CRITICAL: Each reason MUST include specific data citations from your knowledge base search.
 
-   Examples of good "why" reasons:
-   - "Flow momentum diverging from weak econ data suggests early recovery"
-   - "Policy tightening with strong flows indicates late-cycle dynamics"
-   - "Recession scenario favors defensive despite positive flows"
-   - "Valuation reset creating entry point despite negative sentiment"
+   CITATION FORMAT REQUIREMENTS:
+   - Reference actual data points with values and dates: "GDP 23,771B (2025-Q2)"
+   - Cite sources explicitly: "FRED: UNRATE", "S&P 500 P/E (World PE Ratio)"
+   - Quote key findings: "Fed cut rates 0.25% in Sept 2025"
+   - Include specific flow data: "Equity flows $58.5B (6M, neutral momentum)"
+
+   Examples of good "why" reasons WITH CITATIONS:
+   - "Based on FRED unemployment at 4.3% (Aug 2025) and GDP growth 1.9% QoQ: Labor market softening despite positive growth suggests late-cycle dynamics"
+   - "S&P 500 P/E of 27.24 vs 5-year avg 22.17 indicates overvaluation, but equity flows of $58.5B show continued demand"
+   - "Fed cut rates 0.25% (Sept 2025) transitioning to neutral stance - supports quality equity exposure over duration"
+   - "Equity flows neutral momentum (0) despite positive GDP - flow divergence suggests cautious positioning warranted"
+
+   BAD examples (missing citations):
+   - "Economic data looks strong" ❌ (no specific data, no source)
+   - "Flows are positive" ❌ (no values, no dates)
+
+   GOOD examples (with citations):
+   - "Based on FRED GDP of 23,771B (Q2 2025): Growth remains solid" ✓
+   - "Morningstar equity flows $58.5B (6M) with neutral momentum: Demand persists but slowing" ✓
 
 6. PROVENANCE:
    Combine provenance from both econ and flow sources used for this synthesis.
@@ -143,10 +191,7 @@ CRITICAL:
 - Add sophisticated interpretation beyond simple math
 - Identify non-obvious opportunities and risks
 - Be specific and actionable in your reasoning
-""",
-        add_datetime_to_context=True,
-        stream_intermediate_steps=True,
-    )
+"""
 
 # Create default agent without knowledge (for backward compatibility)
 synthesis_agent = create_synthesis_agent()

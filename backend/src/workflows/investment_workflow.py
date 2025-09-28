@@ -167,27 +167,71 @@ async def investment_analysis_execution(
         print("=" * 60)
 
         synthesis_prompt = f"""
-        You have access to a knowledge base containing recent EconAgent and FlowsAgent analyses.
+        You have access to a knowledge base containing:
+        - EconAgent and FlowsAgent aggregated analyses
+        - Raw economic data (FRED indicators, market valuations, policy updates)
+        - Raw flow data (ETF prices, fund flows, Morningstar reports)
 
-        TASK REQUIREMENTS:
+        ORIGINAL QUERY CONTEXT:
         - Regions: {input_data.regions}
         - Asset Types: {input_data.asset_types}
+        - Lookback Period: {input_data.lookback_months} months
 
-        CONFIGURATION:
+        SYNTHESIS CONFIGURATION:
         - Weights: econ={input_data.weights['econ']}, flows={input_data.weights['flows']}
         - Toggles: econOnly={input_data.toggles['econOnly']}, flowsOnly={input_data.toggles['flowsOnly']}
         - Scenario: {input_data.scenario}
 
-        Search your knowledge base for the relevant EconAgent and FlowsAgent analyses,
-        then synthesize investment recommendations using the specified weights and scenario adjustments.
-        Create synthesis rows for each region/asset combination.
+        SCENARIO CONTEXT:
+        {"- Apply RECESSION adjustments: Favor defensive positioning, reduce equity/property scores, increase bonds/alternatives" if input_data.scenario == "Recession" else ""}
+        {"- Apply POLICYCHANGE adjustments: Consider rate sensitivity, adjust based on hawkish/dovish stance" if input_data.scenario == "PolicyChange" else ""}
+        {"- Apply GEOSHOCK adjustments: Favor US safe haven assets, reduce emerging markets exposure" if input_data.scenario == "GeoShock" else ""}
+        {"- BASE scenario: No adjustments, rely on fundamental data" if input_data.scenario == "None" else ""}
+
+        YOUR TASK:
+        1. Search your knowledge base comprehensively for both aggregated scores AND raw data
+        2. Use specific data points (GDP values, unemployment rates, P/E ratios, flow amounts) in your analysis
+        3. Synthesize investment recommendations using the specified weights and scenario adjustments
+        4. Provide data-driven reasoning with explicit citations (sources, values, dates)
+        5. Create synthesis rows ONLY for the requested region/asset combinations listed above
+           - DO NOT create rows for asset types not in the Asset Types list
+           - ONLY generate rows for: {', '.join([f"{r}/{a}" for r in input_data.regions for a in input_data.asset_types])}
+
+        Remember: Your recommendations should be grounded in specific data points retrieved from the knowledge base.
+        Quote sources and cite actual values to justify your recommendations.
+        You MUST search the knowledge base for EconAgent and FlowsAgent outputs before generating recommendations.
         """
 
         logger.info("Executing SynthesisAgent", prompt_length=len(synthesis_prompt))
         synthesis_result = await synthesis_agent.arun(synthesis_prompt)
+
+        # Debug synthesis_result structure
+        logger.debug(f"synthesis_result type: {type(synthesis_result)}")
+        logger.debug(f"synthesis_result has content: {hasattr(synthesis_result, 'content')}")
+        if hasattr(synthesis_result, 'content'):
+            logger.debug(f"synthesis_result.content type: {type(synthesis_result.content)}")
+            logger.debug(f"synthesis_result.content has rows: {hasattr(synthesis_result.content, 'rows')}")
+            if hasattr(synthesis_result.content, 'rows'):
+                logger.debug(f"synthesis_result.content.rows length: {len(synthesis_result.content.rows)}")
+
         synthesis_rows = synthesis_result.content.rows if hasattr(synthesis_result, 'content') and hasattr(synthesis_result.content, 'rows') else []
 
         print(f"✓ Generated {len(synthesis_rows)} synthesis recommendations")
+
+        # Display synthesis rows inline (in case main.py can't extract from Agno's serialization)
+        if synthesis_rows:
+            print("\n📊 SYNTHESIS RESULTS:")
+            for i, row in enumerate(synthesis_rows, 1):
+                print(f"\n  Row {i}: {row.region} / {row.bucket}")
+                print(f"    Econ Score: {row.econ_score}")
+                print(f"    Flow Score: {row.flow_score}")
+                print(f"    Final Score: {row.final_score}")
+                print(f"    Approach: {row.approach}")
+                if row.why:
+                    print(f"    Reasoning:")
+                    for j, reason in enumerate(row.why[:2], 1):  # Show first 2 reasons
+                        print(f"      {j}. {reason[:150]}..." if len(reason) > 150 else f"      {j}. {reason}")
+
         log_agent_step("SynthesisAgent", "Completed synthesis", {"rows_generated": len(synthesis_rows)})
 
         # Phase 4: Risk Assessment (placeholder for future)

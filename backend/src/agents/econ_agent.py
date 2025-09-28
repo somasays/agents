@@ -7,6 +7,7 @@ import sys
 
 from agno.agent import Agent
 from agno.models.anthropic import Claude
+from agno.models.openai import OpenAIChat
 from agno.tools.yfinance import YFinanceTools
 from agno.tools.tavily import TavilyTools
 from agno.tools.website import WebsiteTools
@@ -47,9 +48,15 @@ def create_econ_agent(knowledge=None):
     # Create capture hook for all tool calls
     capture_hook = create_capture_hook(tool_name="EconAgent")
 
+    # Select model based on model name
+    if settings.econ_model.startswith('gpt'):
+        model = OpenAIChat(id=settings.econ_model, api_key=settings.openai_api_key)
+    else:
+        model = Claude(id=settings.econ_model, api_key=settings.anthropic_api_key)
+
     return Agent(
         name="Economic Analyst",
-        model=Claude(id=settings.econ_model, api_key=settings.anthropic_api_key),
+        model=model,
         output_schema=EconRowList,
         structured_outputs=True,
         knowledge=knowledge,  # Enable RAG if knowledge is provided

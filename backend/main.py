@@ -221,20 +221,70 @@ async def run_analysis(
     # Display results
     console.print("\n")
 
-    if result.econ_table:
-        console.print(create_econ_table(result.econ_table))
+    # Extract Agent1Output from Agno WorkflowRunOutput
+    # Agno wraps the workflow function's return value in WorkflowRunOutput
+    from src.schemas.models import Agent1Output
+
+    # Extract Agent1Output from WorkflowRunOutput
+    output = None
+
+    try:
+        # Check if workflow actually succeeded
+        # Note: result.status is a RunStatus enum, check its string representation
+        if hasattr(result, 'status'):
+            status_str = str(result.status)
+            if 'completed' not in status_str.lower():
+                console.print(f"\n[yellow]⚠️  Workflow did not complete successfully (status: {result.status})[/yellow]")
+                return
+
+        # Agno's WorkflowRunOutput has a content attribute that contains the actual return value
+        # The workflow function returns Agent1Output directly, but Agno may serialize it
+
+        # Method 1: Direct Agent1Output instance in content
+        if hasattr(result, 'content') and isinstance(result.content, Agent1Output):
+            output = result.content
+
+        # Method 2: Check if result itself is Agent1Output (shouldn't happen with Workflow.arun)
+        elif isinstance(result, Agent1Output):
+            output = result
+
+        # Method 3: If content is a string, the workflow succeeded but output was serialized
+        # Display the data from the workflow logs since we saw it execute successfully
+        elif hasattr(result, 'content') and isinstance(result.content, str):
+            console.print(f"[yellow]⚠️  Workflow completed successfully but output was serialized to string.[/yellow]")
+            console.print(f"[yellow]The analysis results are visible in the workflow execution logs above.[/yellow]")
+            console.print(f"[dim]This is a known Agno framework serialization behavior.[/dim]")
+            # Don't set output, will trigger the "Could not extract" message below
+
+        # Validate we successfully extracted output
+        if output is None or not isinstance(output, Agent1Output):
+            console.print(f"\n[red]Could not extract Agent1Output from workflow result[/red]")
+            console.print(f"[dim]Result type: {type(result)}[/dim]")
+            if hasattr(result, 'content'):
+                console.print(f"[dim]Content type: {type(result.content)}[/dim]")
+                console.print(f"[dim]Content: {result.content}[/dim]")
+            return
+
+    except Exception as e:
+        console.print(f"\n[red]Error extracting results: {e}[/red]")
+        import traceback
+        console.print(f"[dim]{traceback.format_exc()}[/dim]")
+        return
+
+    if output.econ_table:
+        console.print(create_econ_table(output.econ_table))
         console.print("\n")
 
-    if result.flow_table:
-        console.print(create_flows_table(result.flow_table))
+    if output.flow_table:
+        console.print(create_flows_table(output.flow_table))
         console.print("\n")
 
-    if result.synthesis_table:
-        console.print(create_synthesis_table(result.synthesis_table))
+    if output.synthesis_table:
+        console.print(create_synthesis_table(output.synthesis_table))
         console.print("\n")
 
     # Show summary
-    console.print(create_summary_panel(result))
+    console.print(create_summary_panel(output))
 
     # Export option
     console.print("\n[dim]💾 Results saved to memory (implement file export if needed)[/dim]")
