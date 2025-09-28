@@ -273,7 +273,7 @@ async def investment_analysis_execution(
             synthesis_rows=len(output.synthesis_table),
         )
 
-        return output
+        return StepOutput(content=output)
 
     except Exception as e:
         error_msg = f"Workflow execution failed: {str(e)}"

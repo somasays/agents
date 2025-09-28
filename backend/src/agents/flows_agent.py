@@ -14,7 +14,7 @@ from agno.tools.website import WebsiteTools
 
 from src.config.settings import get_settings
 from src.schemas.models import FlowRow, FlowRowList
-from src.tools.alpha_vantage_tool import AlphaVantageTool
+from src.tools.yfinance_flow_tool import YFinanceFlowTool
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -62,7 +62,7 @@ def create_flows_agent(knowledge=None):
         knowledge=knowledge,  # Enable RAG if knowledge is provided
         search_knowledge=True if knowledge else False,  # Use agentic RAG
         tools=[
-            AlphaVantageTool(),
+            YFinanceFlowTool(),
             YFinanceTools(),
             TavilyTools(api_key=tavily_api_key, search_depth="advanced", include_answer=True, max_tokens=6000),
             WebsiteTools()
@@ -75,7 +75,7 @@ TASK: Analyze fund flows and investor positioning for specified regions and prod
 
 PROCESS:
 1. Data Collection:
-   - Use AlphaVantageTool to fetch ETF flow data and volume trends
+   - Use YFinanceFlowTool to fetch ETF flow data and volume trends
    - Use YFinanceTools to get prices, volumes, and momentum indicators
    - Use TavilyTools to search for recent fund flow reports and investor sentiment
    - For detailed reports: First search with Tavily, then use WebsiteTools to scrape full content from the most relevant URLs
