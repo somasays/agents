@@ -236,3 +236,7 @@ datasets/
 # Agno specific
 .agno/
 agno.log
+# Override global gitignore for project context
+!.claude/
+!CLAUDE.md
+.claude/settings.local.json
